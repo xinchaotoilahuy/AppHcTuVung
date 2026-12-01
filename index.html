@@ -3459,15 +3459,24 @@ let confT;$("resetUnit").onclick=function(){const b=this;
 /* ---------- chế độ giáo viên: mã 3667 ---------- */
 let isTeacher=!!(window.VH18_USER&&(window.VH18_USER.role==="teacher"||window.VH18_USER.username==="imadmin")),editId=null;
 let imageWordIndex=null;
+function saveSharedWordImage(w,data){
+ if(!isTeacher)throw Error('Tài khoản không còn quyền giáo viên.');
+ if(data.length>500000)throw Error('Ảnh quá lớn để đồng bộ học liệu chung.');
+ const old=w.image,base=store.get('units',null);w.image=data;
+ try{const packed=JSON.stringify(packUnits(UNITS));if(packed.length>850000)throw Error('Học liệu quá lớn để đồng bộ.');localStorage.setItem(window.vh18StoreKey(PFX,'units'),packed)}catch(e){w.image=old;throw e}
+ if(window.VHCurriculum)window.VHCurriculum.queue(base);
+}
+
 function pickWordImage(index){
  if(!isTeacher){toast("Chỉ giáo viên mới được thay đổi ảnh.");return}
  const w=unit().words[index];if(!w)return;
- imageWordIndex=index;
+ imageWordIndex={word:w,grade:PROG.id,unitId:unit().id,uid:window.VHAccounts?.getUser?.()?.username||'guest'};
  const input=$("wordImageFile");input.value="";input.click();
 }
 $("wordImageFile").addEventListener("change",async e=>{
  const file=e.target.files&&e.target.files[0];if(!file||!isTeacher||imageWordIndex==null)return;
  if(!file.type.startsWith("image/")){toast("Vui lòng chọn tệp ảnh.");return}
+ const selected=imageWordIndex;
  try{
   const data=await new Promise((resolve,reject)=>{
    const fr=new FileReader();fr.onerror=()=>reject(new Error("Không đọc được ảnh"));fr.onload=()=>{
@@ -3479,10 +3488,12 @@ $("wordImageFile").addEventListener("change",async e=>{
     };img.src=fr.result;
    };fr.readAsDataURL(file);
   });
-  const w=unit().words[imageWordIndex];if(!w)return;w.image=data;saveUnits();renderList();renderLearn();
-  toast("Đã lưu ảnh minh họa cho “"+w.en+"”.");
- }catch(err){toast("Không thể thêm ảnh. Hãy thử ảnh khác.");console.error(err)}
- finally{imageWordIndex=null;e.target.value=""}
+  const currentUser=window.VHAccounts?.getUser?.()?.username||'guest';
+  if(imageWordIndex!==selected||PROG.id!==selected.grade||unit().id!==selected.unitId||!unit().words.includes(selected.word)||currentUser!==selected.uid||!isTeacher){toast('Ngữ cảnh đã thay đổi; vui lòng chọn lại ảnh.');return}
+  saveSharedWordImage(selected.word,data);renderList();renderLearn();
+  toast('Đã lưu ảnh trên máy; học liệu sẽ được đồng bộ.');
+ }catch(err){toast(err.message||"Không thể thêm ảnh. Hãy thử ảnh khác.");console.error(err)}
+ finally{if(imageWordIndex===selected)imageWordIndex=null;e.target.value=""}
 });
 $("cImageEdit").onclick=e=>{e.stopPropagation();if(isTeacher)pickWordImage(unit().words.indexOf(deck[pos]))};
 
@@ -5970,7 +5981,7 @@ add("bot",HELLO);show();
   if(chat)input.value=document.getElementById('aiIn').value.trim();apply.textContent=chat?'Thêm vào cuộc trò chuyện':teacher?'Dùng cho học liệu chung':'Dùng ảnh này';
   const close=()=>{controller?.abort();mask.remove()};mask.querySelector('.vh-close').onclick=close;mask.addEventListener('click',e=>{if(e.target===mask)close()});mask.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
   generate.onclick=async()=>{const extra=input.value.trim();if(chat&&!extra){status.textContent='Hãy nhập mô tả ảnh.';input.focus();return}controller=new AbortController();generate.disabled=true;apply.hidden=true;preview.hidden=true;mask.querySelector('.vh-image-preview-wrap').hidden=true;image='';try{status.textContent='AI đang chuẩn bị mô tả…';const specification=await plan(chat?extra:'Word: '+w.en+'; meaning: '+w.vi+'; part of speech: '+(w.pos||'')+'. Extra request: '+extra,controller.signal,()=>{status.textContent='AI đang chuẩn bị lại mô tả…'});if(controller.signal.aborted)return;status.textContent='AI đang tạo hình minh họa…';const result=await VHAccounts.requestImage(specification,controller.signal);if(controller.signal.aborted)return;if(!result||typeof result.image!=='string'||!result.image.startsWith('data:image/jpeg;base64,'))throw Error('Không nhận được ảnh hợp lệ.');image=result.image;preview.src=image;preview.hidden=false;mask.querySelector('.vh-image-preview-wrap').hidden=false;apply.hidden=false;generate.textContent='Tạo ảnh khác';generate.className='btn';status.textContent='Ảnh đã sẵn sàng. Hãy xem trước khi sử dụng.'}catch(e){if(!controller.signal.aborted)status.textContent=e.message||'Chưa tạo được ảnh. Hãy thử lại.'}finally{generate.disabled=false}};
-  apply.onclick=()=>{if(!image)return;if(options.valid&&!options.valid()){status.textContent='Câu hỏi đã thay đổi. Hãy mở lại để tạo ảnh.';return}if(chat){const msg=document.createElement('div');msg.className='ai-msg bot';const caption=document.createElement('span');caption.textContent='Ảnh AI · '+input.value.trim();const img=document.createElement('img');img.className='vh-generated-image';img.src=image;img.alt='Ảnh AI theo mô tả';msg.append(caption,img);const log=document.getElementById('aiLog');log.append(msg);log.scrollTop=log.scrollHeight;close();return}if(PROG.id!==grade||unit().id!==unitId||!unit().words.includes(w)){status.textContent='Bạn đã đổi Unit. Hãy mở lại từ để dùng ảnh.';return}try{if(teacher){if(image.length>500000){status.textContent='Ảnh gốc quá lớn để đồng bộ vào học liệu chung.';return}w.image=image;saveUnits()}else localStorage.setItem(personalKey(w,grade,unitId,uid),image);renderList();renderLearn();if(options.onApplied)options.onApplied(image);close();toast(teacher?'Đã lưu ảnh trên máy; học liệu sẽ được đồng bộ.':'Đã lưu ảnh riêng trên thiết bị.')}catch(_){status.textContent='Không lưu được ảnh. Hãy kiểm tra dung lượng thiết bị.'}};
+  apply.onclick=()=>{if(!image)return;if(options.valid&&!options.valid()){status.textContent='Câu hỏi đã thay đổi. Hãy mở lại để tạo ảnh.';return}if(chat){const msg=document.createElement('div');msg.className='ai-msg bot';const caption=document.createElement('span');caption.textContent='Ảnh AI · '+input.value.trim();const img=document.createElement('img');img.className='vh-generated-image';img.src=image;img.alt='Ảnh AI theo mô tả';msg.append(caption,img);const log=document.getElementById('aiLog');log.append(msg);log.scrollTop=log.scrollHeight;close();return}if(PROG.id!==grade||unit().id!==unitId||!unit().words.includes(w)||(window.VHAccounts.getUser?.()?.username||'guest')!==uid||(teacher&&!isTeacher)){status.textContent='Tài khoản hoặc Unit đã thay đổi. Hãy mở lại từ để dùng ảnh.';return}try{if(teacher)saveSharedWordImage(w,image);else localStorage.setItem(personalKey(w,grade,unitId,uid),image);renderList();renderLearn();if(options.onApplied)options.onApplied(image);close();toast(teacher?'Đã lưu ảnh trên máy; học liệu sẽ được đồng bộ.':'Đã lưu ảnh riêng trên thiết bị.')}catch(error){status.textContent=error.message||'Không lưu được ảnh. Hãy kiểm tra dung lượng thiết bị.'}};
   input.focus();
  }
  document.addEventListener('click',e=>{const button=e.target.closest('[data-ai-image],#cImageAI');if(!button)return;e.preventDefault();e.stopPropagation();const word=button.id==='cImageAI'?deck[pos]:unit().words[Number(button.dataset.aiImage)];if(word)open(word,false)});
