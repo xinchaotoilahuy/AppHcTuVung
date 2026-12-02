@@ -4492,6 +4492,18 @@ document.addEventListener("click",function(e){if(!RM&&e.target.closest&&e.target
  const card=(q,i)=>{const t=stat(q),cur=q.id===PROG.id,pc=t.words?Math.min(100,Math.round(t.known/t.words*100)):0,color=progColor(q);
   return `<div class="pcard${cur?" cur":""}" role="button" tabindex="0" data-id="${esc(q.id)}" style="--h:${q.builtin?168:H[(i*3+1)%H.length]};--pc:${color}"><span class="pic">${esc(glyph(q))}</span><span class="pnm"><b>${esc(q.name)}</b><small>${esc(q.sub||"")}</small></span><span class="pmeta">${t.words?`${t.units} Unit · ${t.words} từ · đã thuộc ${t.known}`:"Chưa có từ nào"}</span><span class="prow2"><span class="pbar2"><i style="width:${pc}%"></i></span><b class="ppc">${pc}%</b></span><span class="pgo">${cur?"Đang học":(t.known?"Tiếp tục":"Bắt đầu")}</span>${isTeacher?`<input class="pcolor" type="color" data-color-for="${esc(q.id)}" value="${color}" aria-label="Đổi màu ${esc(q.name)}" title="Đổi màu chương trình">`:""}${q.builtin||!isTeacher?"":`<button class="pdel" data-del="${esc(q.id)}" aria-label="Xóa chương trình">×</button>`}</div>`};
  function render(){pick.innerHTML=`<div class="pwrap">${st.canClose?'<button class="pclose" id="pClose" aria-label="Đóng">×</button>':""}<div class="phead"><h1>Voc Hub</h1><p>Chọn chương trình bạn muốn học</p><button type="button" class="account-entry" data-open-account aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/></svg><span>${window.VH18_USER?'Tài khoản':'Đăng nhập'}</span></button><p class="note" data-shared-status role="status" hidden></p>${isTeacher?'<p class="phint">Chế độ giáo viên: có thể thêm/xóa chương trình và đổi màu bằng chấm màu trên từng thẻ.</p>':""}</div><div class="pgrid" id="pGrid">${PROGS.map(card).join("")}${isTeacher?'<div class="pcard padd" id="pAdd" role="button" tabindex="0"><span class="pic">+</span><span class="pnm"><b>Thêm chương trình</b><small>Tạo bộ từ vựng riêng</small></span></div>':""}</div></div>`}
+ window.vhRefreshProgramPicker=()=>{
+  if(pick.hidden||!document.body.classList.contains('pickOpen')||pick.querySelector('.pform')||pick.contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))return false;
+  const grid=pick.querySelector('#pGrid');if(!grid)return false;
+  const existing=new Map([...grid.querySelectorAll(':scope > .pcard[data-id]')].map(el=>[el.dataset.id,el]));
+  for(const [i,q] of PROGS.entries()){
+   const template=document.createElement('template');template.innerHTML=card(q,i);const next=template.content.firstElementChild,old=existing.get(q.id);
+   if(old){existing.delete(q.id);if(old.outerHTML!==next.outerHTML)old.replaceWith(next)}else grid.insertBefore(next,grid.querySelector('#pAdd'));
+  }
+  existing.forEach(el=>el.remove());
+  const ordered=PROGS.map(q=>grid.querySelector('.pcard[data-id="'+CSS.escape(q.id)+'"]')).filter(Boolean);
+  ordered.forEach((el,i)=>{const current=grid.children[i];if(current!==el)grid.insertBefore(el,current||null)});return true;
+ };
  function intro(){const w=pick.querySelector(".pwrap");if(!w)return;if(window.duoIntro){duoIntro(w);return}
   stagger([...w.querySelector(".phead").children],40,90,0,{y:26,tilt:0,blur:6});
   stagger([...w.querySelectorAll(".pcard")],200,85,0,{y:34,tilt:1.6,blur:5});
@@ -4510,7 +4522,7 @@ document.addEventListener("click",function(e){if(!RM&&e.target.closest&&e.target
   try{const ic=document.querySelector('.tabs button[data-tab="'+settings.tab+'"] svg');if(ic)sp(ic,[{scale:.5,rotate:"-16deg"},{scale:1,rotate:"0deg"}],SP.bounce,{fill:"none",delay:520})}catch(e){}
   emptyFlow();
   // Khi chọn xong chương trình, áp dụng ngay học liệu đã tải trong lúc màn chọn đang mở.
-  if(window.VHCurriculum){window.VHCurriculum.applyCatalog();window.VHCurriculum.applyPending()}
+  if(window.VHCurriculum){window.VHCurriculum.applyCatalog();window.VHCurriculum.applyPending();window.VHCurriculum.refreshSelected()}
  }
  function close(){let done=false;const fin=()=>{if(done)return;done=true;hideNow();build()};
   const a=an(pick,[{opacity:1,scale:1},{opacity:0,scale:1.04}],{duration:260,easing:OUT,fill:"forwards"});
@@ -8043,19 +8055,27 @@ function curriculumApply(reload=true,allowPicker=false){
   return changed;
  }catch(e){setSharedStatus(e.message);return false}
 }
+function sharedUnitCanonical(unit){const str=value=>String(value==null?'':value);return{id:str(unit.id),no:str(unit.no),name:str(unit.name),words:(unit.words||[]).map(w=>({en:str(w.en),vi:str(w.vi),pos:str(w.pos),ipa:str(w.ipa),image:str(w.image)}))}}
+let sharedHashMemo={raw:null,value:null};
+async function sharedUnitHashes(units){if(!globalThis.crypto?.subtle||typeof TextEncoder==='undefined')return null;return Promise.all(units.map(async u=>{const bytes=new TextEncoder().encode(JSON.stringify(sharedUnitCanonical(u))),hash=await crypto.subtle.digest('SHA-256',bytes);return{id:String(u.id),hash:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')}}))}
+function mergeUnitDelta(base,delta){if(!delta||delta.delta!==true||!Array.isArray(delta.order)||!Array.isArray(delta.units)||!Array.isArray(base))throw Error('Dữ liệu cập nhật chưa hợp lệ.');const map=new Map(base.map(u=>[String(u.id),u]));for(const u of delta.units){if(!u||!u.id)throw Error('Unit cập nhật không hợp lệ.');map.set(String(u.id),u)}const ids=delta.order.map(String);if(new Set(ids).size!==ids.length||ids.some(id=>!map.has(id)))throw Error('Bản cập nhật chưa đầy đủ.');return {...delta,units:ids.map(id=>map.get(id))}}
 async function curriculumCheck(prefetched){
  if(curriculumBusy||!navigator.onLine)return false;
+ if(curriculumIncoming&&!document.body.classList.contains('pickOpen'))curriculumApply();
  if(user&&localStorage.getItem(curriculumOutKey)){await curriculumFlush();return true}
  curriculumBusy=true;
  try{
   const revision=Number(localStorage.getItem(curriculumRevKey)||0);
-  const haveLocal=localStorage.getItem(PFX+'units')!==null;
+  const localRaw=localStorage.getItem(PFX+'units'),haveLocal=localRaw!==null;
   const checkedRevision=curriculumIncoming&&Number.isInteger(curriculumIncoming.revision)?curriculumIncoming.revision:revision;
-  const incoming=prefetched||await api('curriculum_read',(haveLocal||curriculumIncoming)?{grade:PROG.id,knownRevision:checkedRevision}:{grade:PROG.id});
+  const request=(haveLocal||curriculumIncoming)?{grade:PROG.id,knownRevision:checkedRevision}:{grade:PROG.id};let base=null;
+  if(!prefetched&&haveLocal&&!curriculumIncoming){try{base=JSON.parse(localRaw);if(Array.isArray(base)&&base.length<=100){const hashes=sharedHashMemo.raw===localRaw?sharedHashMemo.value:await sharedUnitHashes(base);if(hashes){sharedHashMemo={raw:localRaw,value:hashes};request.unitHashes=hashes}}}catch(_){base=null}}
+  let incoming=prefetched||await api('curriculum_read',request);
+  if(incoming?.delta){if(localStorage.getItem(PFX+'units')!==localRaw||(user&&localStorage.getItem(curriculumOutKey)))return false;try{incoming=mergeUnitDelta(base,incoming)}catch(_){incoming=await api('curriculum_read',{grade:PROG.id})}}
   if(!incoming||!Number.isInteger(incoming.revision))return false;
   if(incoming.unchanged)return true;
   if(Array.isArray(incoming.units)&&incoming.revision>revision){
-   if(saveIncoming(incomingUnitsKey,incoming)){curriculumIncoming=incoming;setSharedStatus('Có học liệu mới. Về Hôm nay để cập nhật.');}
+   if(saveIncoming(incomingUnitsKey,incoming)){curriculumIncoming=incoming;if(!document.body.classList.contains('pickOpen'))curriculumApply();}
   }
   return true;
  }catch(_){return false}finally{curriculumBusy=false}
@@ -8102,7 +8122,7 @@ async function catalogFlush(){if(catalogBusy||!user||!navigator.onLine)return;le
  }
  localStorage.setItem(catalogOutKey+':blocked',String(pending.changeId||''));curriculumNotice('Màu chưa gửi lên được. Vào Tài khoản → Học liệu chung để kiểm tra bản sửa.');return
  }localStorage.setItem(catalogRevKey,String(result.revision));const current=JSON.parse(localStorage.getItem(catalogOutKey)||'null');if(current&&current.changeId===pending.changeId){if(pending.heldDraft){localStorage.setItem(catalogOutKey,JSON.stringify(pending.heldDraft));localStorage.setItem(catalogOutKey+':blocked',String(pending.heldDraft.changeId||''))}else{localStorage.removeItem(catalogOutKey);localStorage.removeItem(catalogOutKey+':blocked')}}else if(current){current.revision=result.revision;localStorage.setItem(catalogOutKey,JSON.stringify(current));catalogTimer=setTimeout(catalogFlush,1500)}curriculumNotice('Đã cập nhật danh sách chương trình chung.')}catch(_){curriculumNotice('Chưa gửi được chương trình chung; bản sửa vẫn ở trên máy.')}finally{catalogBusy=false}}
-function catalogApply(reload=true){const choosing=document.body.classList.contains('pickOpen');if(!catalogIncoming||sharedReloading||window.__vhPickingProgram||(user&&localStorage.getItem(catalogOutKey))||document.hidden||choosing||settings.tab!=='home'||document.querySelector('.vh-overlay'))return;const oldPrograms=localStorage.getItem('st9progs'),oldColors=localStorage.getItem('st9progcolors'),oldRevision=localStorage.getItem(catalogRevKey);try{localStorage.setItem(catalogBackupKey,JSON.stringify({programs:oldPrograms,colors:oldColors}));localStorage.setItem('st9progs',JSON.stringify(catalogIncoming.programs));localStorage.setItem('st9progcolors',JSON.stringify(catalogIncoming.colors));localStorage.setItem(catalogRevKey,String(catalogIncoming.revision));const newCatalog=catalogIncoming;catalogIncoming=null;localStorage.removeItem(incomingCatalogKey);const builtins=PROGS.filter(q=>q.builtin),custom=(newCatalog.programs||[]).map(q=>{const old=PROGS.find(p=>p.id===q.id);return Object.assign(old||{},q)});if(!PROG.builtin&&!custom.some(q=>q.id===PROG.id))custom.push(PROG);PROGS=[...builtins,...custom];Object.keys(PROG_COLORS).forEach(k=>delete PROG_COLORS[k]);Object.assign(PROG_COLORS,newCatalog.colors||{});applyProgramTheme(PROG);document.title='Voc Hub · '+PROG.name+(PROG.sub?' '+PROG.sub:'');const label=document.querySelector('.brand small');if(label)label.textContent=PROG.name+(PROG.sub?' '+PROG.sub:'');if(settings.tab==='home'&&window.VHPlus)window.VHPlus.renderHome();setSharedStatus('Đã cập nhật chương trình trên thiết bị.');return true}catch(e){try{if(oldPrograms===null)localStorage.removeItem('st9progs');else localStorage.setItem('st9progs',oldPrograms);if(oldColors===null)localStorage.removeItem('st9progcolors');else localStorage.setItem('st9progcolors',oldColors);if(oldRevision===null)localStorage.removeItem(catalogRevKey);else localStorage.setItem(catalogRevKey,oldRevision)}catch(_){}curriculumNotice('Chưa cập nhật được chương trình chung; dữ liệu cũ được giữ lại.')}}
+function catalogApply(reload=true,allowPicker=false){const choosing=document.body.classList.contains('pickOpen');if(!catalogIncoming||sharedReloading||window.__vhPickingProgram||(user&&localStorage.getItem(catalogOutKey))||document.hidden||(choosing&&!allowPicker)||(!choosing&&settings.tab!=='home')||(choosing&&(document.querySelector('#pick .pform')||document.querySelector('#pick input:focus,#pick textarea:focus,#pick select:focus')))||document.querySelector('.vh-overlay'))return;const oldPrograms=localStorage.getItem('st9progs'),oldColors=localStorage.getItem('st9progcolors'),oldRevision=localStorage.getItem(catalogRevKey);try{localStorage.setItem(catalogBackupKey,JSON.stringify({programs:oldPrograms,colors:oldColors}));localStorage.setItem('st9progs',JSON.stringify(catalogIncoming.programs));localStorage.setItem('st9progcolors',JSON.stringify(catalogIncoming.colors));localStorage.setItem(catalogRevKey,String(catalogIncoming.revision));const newCatalog=catalogIncoming;catalogIncoming=null;localStorage.removeItem(incomingCatalogKey);const builtins=PROGS.filter(q=>q.builtin),custom=(newCatalog.programs||[]).map(q=>{const old=PROGS.find(p=>p.id===q.id);return Object.assign(old||{},q)});if(!PROG.builtin&&!custom.some(q=>q.id===PROG.id))custom.push(PROG);PROGS=[...builtins,...custom];Object.keys(PROG_COLORS).forEach(k=>delete PROG_COLORS[k]);Object.assign(PROG_COLORS,newCatalog.colors||{});applyProgramTheme(PROG);document.title='Voc Hub · '+PROG.name+(PROG.sub?' '+PROG.sub:'');const label=document.querySelector('.brand small');if(label)label.textContent=PROG.name+(PROG.sub?' '+PROG.sub:'');if(choosing)window.vhRefreshProgramPicker?.();else if(settings.tab==='home'&&window.VHPlus)window.VHPlus.renderHome();setSharedStatus('');return true}catch(e){try{if(oldPrograms===null)localStorage.removeItem('st9progs');else localStorage.setItem('st9progs',oldPrograms);if(oldColors===null)localStorage.removeItem('st9progcolors');else localStorage.setItem('st9progcolors',oldColors);if(oldRevision===null)localStorage.removeItem(catalogRevKey);else localStorage.setItem(catalogRevKey,oldRevision)}catch(_){}curriculumNotice('Chưa cập nhật được chương trình chung; dữ liệu cũ được giữ lại.')}}
 async function catalogCheck(prefetched){
  if(catalogBusy||!navigator.onLine)return false;
  if(user&&localStorage.getItem(catalogOutKey)){await catalogFlush();return true}
@@ -8121,12 +8141,12 @@ async function catalogCheck(prefetched){
     if(custom&&validProgColor(custom.color))PROG.color=custom.color;
     applyProgramTheme(PROG);
    }
-   if(savedIncoming)setSharedStatus('Danh sách chương trình có bản mới. Về Hôm nay để cập nhật.');
+   if(savedIncoming)catalogApply(true,document.body.classList.contains('pickOpen'));
   }
   return true;
  }catch(_){return false}finally{catalogBusy=false}
 }
-window.VHCurriculum={queue:curriculumQueue,applyPending:curriculumApply,queueCatalog:catalogQueue,applyCatalog:catalogApply,prepareProgram:prepareSharedProgram,paintStatus:paintSharedStatus};
+window.VHCurriculum={queue:curriculumQueue,applyPending:curriculumApply,queueCatalog:catalogQueue,applyCatalog:catalogApply,prepareProgram:prepareSharedProgram,paintStatus:paintSharedStatus,refreshSelected:()=>{curriculumCheck().catch(()=>{})}};
 function userKey(canonical,id){const draft=String(canonical).match(/^vh18:test:([A-Z0-9]{4,12}):([a-zA-Z0-9-]{1,80})$/);if(draft)return id==='guest'?null:'vh18:test:'+id+':'+draft[1]+':'+draft[2];if(canonical==='vhDays')return id==='guest'?'vhDays':'vhDays:acc:'+id;if(canonical==='vhplus17:xpDays')return id==='guest'?canonical:'vhplus17:acc:'+id+':xpDays';const m=canonical.match(baseRe);return m?(id==='guest'?canonical:m[1]+'acc:'+id+':'+m[2]):null}
 function canonical(local,id){const draft=String(local).match(/^vh18:test:([a-f0-9]{32}):([A-Z0-9]{4,12}):([a-zA-Z0-9-]{1,80})$/);if(draft)return id!=='guest'&&draft[1]===id?'vh18:test:'+draft[2]+':'+draft[3]:null;if(local===userKey('vhDays',id))return'vhDays';if(local===userKey('vhplus17:xpDays',id))return'vhplus17:xpDays';const a=local.match(accountRe);if(a)return id!=='guest'&&a[2]===id?a[1]+a[3]:null;return id==='guest'&&baseRe.test(local)?local:null}
 function collect(id){const out={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),p=canonical(k,id);if(p)out[p]=localStorage.getItem(k)}return out}
@@ -8724,14 +8744,13 @@ let sharedCheckBusy=false,sharedBatchSupported=true;
 async function checkSharedBatch(){
  if(sharedCheckBusy||!navigator.onLine)return;sharedCheckBusy=true;
  try{
-  if(!sharedBatchSupported){await Promise.allSettled([catalogCheck(),curriculumCheck()]);return}
-  const request={grade:PROG.id},cRev=Number(localStorage.getItem(catalogRevKey)||0),uRev=Number(localStorage.getItem(curriculumRevKey)||0);
-  if(catalogIncoming||localStorage.getItem('st9progs')!==null&&localStorage.getItem('st9progcolors')!==null)request.catalogRevision=catalogIncoming&&Number.isInteger(catalogIncoming.revision)?catalogIncoming.revision:cRev;
-  if(curriculumIncoming||localStorage.getItem(PFX+'units')!==null)request.curriculumRevision=curriculumIncoming&&Number.isInteger(curriculumIncoming.revision)?curriculumIncoming.revision:uRev;
-  try{const data=await api('shared_snapshot',request);if(!data||!data.catalog||!data.curriculum)throw Error('Phản hồi học liệu không hợp lệ.');await Promise.allSettled([catalogCheck(data.catalog),curriculumCheck(data.curriculum)])}
-  catch(e){if(/không được hỗ trợ/i.test(String(e&&e.message||''))){sharedBatchSupported=false;await Promise.allSettled([catalogCheck(),curriculumCheck()])}}
+  // Catalogue includes the colour map; apply it before requesting unit content.
+  await catalogCheck();
+  if(catalogIncoming)catalogApply(true,document.body.classList.contains('pickOpen'));
+  if(!document.body.classList.contains('pickOpen'))await curriculumCheck();
  }finally{sharedCheckBusy=false}
 }
+
 if(navigator.onLine)checkSharedBatch();else setSharedStatus('Đang ngoại tuyến. Dùng học liệu có sẵn trên thiết bị.');
 setInterval(()=>{if(!document.hidden)checkSharedBatch()},60000);window.addEventListener('online',checkSharedBatch);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSharedBatch()});if(settings.tab==='class')renderClass();updateClassBadge();if(user)syncIndicator(metadata(uid).conflict?'Đang chờ đồng bộ tiến độ trên thiết bị':metadata(uid).dirty?'Có thay đổi đang chờ đồng bộ':'Đã lưu trên thiết bị',metadata(uid).conflict);
 if(window.VHPlus&&VHPlus.renderHome)VHPlus.renderHome();if(window.__vhAmbiguousKnown)setTimeout(()=>toast('Một số tiến độ cũ cần kiểm tra lại vì từ có nhiều nghĩa; bản cũ đã được giữ trên thiết bị.'),1800);if(window.__vhKnownMigrationFailed)setTimeout(()=>toast('Chưa chuyển được tiến độ từ vựng vì bộ nhớ bị chặn; dữ liệu cũ vẫn được giữ.'),1800);
