@@ -6204,9 +6204,9 @@ const CAN_RECORD=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&
 const HAS_REC=CAN_RECORD;
 const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const PK="vhPron";
-const PREF=Object.assign({lvl:1,rec:true,local:true,engine:"phoneme"},(()=>{try{return JSON.parse(localStorage.getItem(PK)||"{}")||{}}catch(e){return{}}})());
+const PREF=Object.assign({rec:true,local:true,engine:"phoneme"},(()=>{try{return JSON.parse(localStorage.getItem(PK)||"{}")||{}}catch(e){return{}}})());
 const savePref=()=>{try{localStorage.setItem(PK,JSON.stringify(PREF))}catch(e){}};
-const PASS=[60,70,82];const LVN=["Dễ","Vừa","Khó"];
+const PASS=90;
 const lang=()=>(typeof tts!=="undefined"&&tts.accent)||"en-US";
 const MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg>';
 const STOP='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/></svg>';
@@ -6315,7 +6315,7 @@ function diagnose(target,heard,w){
  return{errs,pairs}}
 /* bộ chấm mặc định: dùng các phương án máy nghe được */
 function assessSentence(w,alts){
- const T=nz(w.en),Tw=T.split(" "),kw=nz(w.kw||"").split(" ").filter(Boolean),pass=PASS[PREF.lvl];
+ const T=nz(w.en),Tw=T.split(" "),kw=nz(w.kw||"").split(" ").filter(Boolean),pass=PASS;
  const H=(alts||[]).map((a,i)=>({t:nz(a.t),raw:String(a.t||"").trim(),i})).filter(h=>h.t);
  if(!H.length){const d=diagnose(T,"",w);return{score:0,heard:"",alts:[],...d}}
  let best=null;
@@ -6482,19 +6482,31 @@ const ERRV={
  "audio-capture":"Trình duyệt không mở được micro. Kiểm tra quyền truy cập và ứng dụng khác đang dùng micro.",
  "network":"Dịch vụ nhận dạng cần Internet. Bạn có thể ghi âm riêng để tự nghe.",
  "language-not-supported":"Máy chưa hỗ trợ nhận dạng tiếng Anh này. Có thể ghi âm để tự nghe.",
- "no-speech":"Máy chưa nhận dạng được giọng thành chữ, không có nghĩa là bạn không nói. Hãy nghe lại bản ghi rồi thử lại.",
+ "no-speech":"Chưa phát hiện được tiếng nói. Hãy kiểm tra micro và thử đọc lại.",
  "no-match":"Dịch vụ chưa nhận ra từ đã đọc. Hãy thử lại hoặc ghi âm để tự nghe.",
  "start":"Chưa khởi động được bộ nhận dạng giọng nói. Thử lại hoặc dùng ghi âm.",
  "service-error":"Dịch vụ nhận dạng gặp lỗi. Thử lại hoặc ghi âm để tự nghe.",
  "record-empty":"Chưa tạo được bản ghi. Kiểm tra micro và quyền truy cập rồi thử lại.",
  "nosr":"Trình duyệt chưa hỗ trợ chấm tự động. Có thể ghi âm để tự đánh giá."};
-async function recordManual(onLevel,long,onStatus){
+/* Chỉ tự dừng sau khi đã có tiếng nói rồi im lặng đủ lâu; vẫn cho phép dừng bằng tay. */
+function makeSpeechStopDetector(long){
+ let noise=0.008,activeSince=null,lastVoice=null,heard=false,frames=0;
+ return {update(level,now){
+  frames++;level=Math.max(0,Number(level)||0);
+  const threshold=Math.min(0.16,Math.max(0.035,noise*2.5+0.012));
+  if(level>=threshold){if(activeSince===null)activeSince=now;lastVoice=now;if(now-activeSince>=140)heard=true}
+  else{activeSince=null;if(!heard&&level<threshold)noise=noise*0.96+Math.min(level,0.08)*0.04}
+  return {heard,stop:heard&&lastVoice!==null&&now-lastVoice>=(long?2100:1400)};
+ },get heard(){return heard},get frames(){return frames}};
+}
+async function recordManual(onLevel,long,onStatus,autoStop=false){
  if(!HAS_REC)return {alts:[],err:"audio-capture"};
  const session={cancelled:false,phase:"opening",cancelOpen:new AbortController()};ENG.session=session;
- let mic=null;
+ const detector=autoStop?makeSpeechStopDetector(long):null;let announced=false,mic=null;
+ const levelHandler=level=>{onLevel&&onLevel(level);if(!detector||session.phase!=="listening")return;const state=detector.update(level,performance.now());if(state.heard&&!announced){announced=true;onStatus&&onStatus("Đã nghe thấy bạn. Đọc xong, ứng dụng sẽ tự chấm.")}if(state.stop&&session.manualStop)session.manualStop.stop()};
  try{
   onStatus&&onStatus("Đang xin quyền micro để ghi âm...");
-  mic=await openMic(onLevel,session.cancelOpen.signal,true);session.phase="listening";
+  mic=await openMic(levelHandler,session.cancelOpen.signal,true);session.phase="listening";
  }catch(e){
   if(ENG.session===session)ENG.session=null;
   const err=session.cancelled||session.finishRequested||e?.name==="AbortError"?"cancelled":e&&["NotAllowedError","PermissionDeniedError"].includes(e.name)?"not-allowed":"audio-capture";
@@ -6502,16 +6514,18 @@ async function recordManual(onLevel,long,onStatus){
  }
  if(session.cancelled){await mic.stop();if(ENG.session===session)ENG.session=null;return {alts:[],err:"cancelled"}}
  if(session.finishRequested){const saved=await mic.stop();if(ENG.session===session)ENG.session=null;return {alts:[],blob:saved,err:saved?"nosr":"record-empty"}}
- onStatus&&onStatus("Đang ghi âm. Đọc rõ tiếng Anh, bấm Dừng khi xong.");
+ onStatus&&onStatus(autoStop?"Micro đã sẵn sàng. Hãy đọc; ứng dụng sẽ tự dừng khi bạn nói xong.":"Đang ghi âm. Đọc rõ tiếng Anh, bấm Dừng khi xong.");
  await new Promise(resolve=>{
   let settled=false;
   const end=()=>{if(settled)return;settled=true;clearTimeout(timeout);resolve()};
-  const timeout=setTimeout(end,long?10000:7000);
+  const timeout=setTimeout(end,autoStop?(long?35000:15000):(long?10000:7000));
   session.manualStop={stop:end};ENG.cur=session.manualStop;
   if(session.cancelled||session.finishRequested)end();
  });
  if(ENG.cur===session.manualStop)ENG.cur=null;const blob=await mic.stop();if(ENG.session===session)ENG.session=null;
- return session.cancelled?{alts:[],err:"cancelled"}:{alts:[],blob,err:blob?"nosr":"record-empty"};
+ if(session.cancelled)return {alts:[],err:"cancelled"};
+ if(autoStop&&detector.frames>0&&!detector.heard&&!session.finishRequested)return {alts:[],blob,err:"no-speech"};
+ return {alts:[],blob,err:blob?"nosr":"record-empty"};
 }
 /* Chromium desktop supports recognizing the same MediaStreamTrack that we record.
    Other browsers use recognition alone so an ignored argument cannot open the mic twice. */
@@ -6565,7 +6579,7 @@ function pad(box,w,o){
   ${tips.length?`<div class="pr-tips">${tips.map(t=>`<div class="pr-tip"><b>${esc(t.label)}:</b>${esc(t.tip)}</div>`).join("")}</div>`:""}
   ${tries?`<div class="pr-tries">${Array.from({length:tries},()=>"<i></i>").join("")}</div>`:""}
   <button class="pr-mic" data-a="mic" data-sfx="none" aria-label="Bấm để nói">${MIC}<span class="pr-live-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
-  <div class="pr-st" role="status" aria-live="polite">${SR?"Nghe mẫu, rồi bấm micro và đọc to":"Trình duyệt này không chấm tự động: bấm micro, đọc, rồi tự so với giọng mẫu"}</div>
+  <div class="pr-st" role="status" aria-live="polite">${HAS_REC?"Nghe mẫu, rồi bấm micro và đọc to":"Trình duyệt này chưa hỗ trợ ghi âm. Hãy thử trình duyệt khác."}</div>
   <div class="pr-replay" hidden><div class="pr-replay-title">${PR_WAVE_ICON}<span>Nghe lại giọng của bạn</span></div><audio controls preload="metadata" aria-label="Phát lại bản ghi giọng của bạn"></audio><small>Bản ghi chỉ được giữ tạm trong phiên luyện tập này.</small></div>
   <div class="pr-res" hidden></div></div>`;
  const P=box.querySelector("#"+id),$q=s=>P.querySelector(s),mic=$q(".pr-mic"),st=$q(".pr-st"),R=$q(".pr-res");
@@ -6581,14 +6595,14 @@ function pad(box,w,o){
  const setLv=v=>{v=Math.max(0,Math.min(1,Number(v)||0));mic.style.setProperty("--lv",v.toFixed(3));mic.setAttribute("data-level",v>.3?"loud":v>.06?"voice":"quiet")};
  const finish=(ok,res)=>{if(done)return;done=true;mic.disabled=true;o.onDone&&o.onDone(ok,res)};
  const show=(res,self)=>{
-  const pass=PASS[PREF.lvl],ok=res.score>=pass,col=res.score>=pass?"var(--good)":res.score>=pass-15?"var(--sun-d)":"var(--bad)";
+  const pass=PASS,ok=res.score>=pass,col=res.score>=pass?"var(--good)":res.score>=pass-15?"var(--sun-d)":"var(--bad)";
   const words=(res.pairs||[]).map(([t,h])=>`<span class="${h===t?"ok":"bad"}">${esc(t)}</span>`).join("");
   const verd=self?(ok?"Em tự chấm: giống mẫu":"Em tự chấm: chưa giống"):res.score>=95?"Tuyệt vời!":ok?"Đạt rồi!":res.score>=pass-15?"Gần đúng rồi":"Chưa đúng, thử lại nhé";
-  R.innerHTML=`<div class="pr-score">${self?"":`<div class="pr-ring" style="--p:${res.score};--c:${col}"><b>${res.score}</b></div>`}<div class="pr-verd">${verd}<small>${self?"Không có nhận dạng giọng nói":res.phoneme?`Phân tích âm bằng Pronunciada · ngưỡng ${pass}/100`:`Mức nhận dạng: ${LVN[PREF.lvl]} · ngưỡng ${pass}/100`}</small></div></div>
+  R.innerHTML=`<div class="pr-score">${self?"":`<div class="pr-ring" style="--p:${res.score};--c:${col}"><b>${res.score}</b></div>`}<div class="pr-verd">${verd}<small>${self?"Không có nhận dạng giọng nói":res.phoneme?`Phân tích âm bằng Pronunciada · ngưỡng ${pass}/100`:`Nhận dạng lời nói · ngưỡng ${pass}/100`}</small></div></div>
    ${res.phoneme?`<div class="pr-cmp" aria-label="Các âm trong từ">${res.phoneme.map(p=>`<span class="${p.prob>=0.65?"ok":"bad"}" title="Mức phù hợp ${Math.round(p.prob*100)}%">/${esc(p.ipa)}/</span>`).join(" ")}</div><p class="note">Âm màu đỏ là âm nên nghe lại và luyện thêm. Đây là kết quả ước lượng của mô hình.</p>`:words&&!self?`<div class="pr-cmp">${words}</div>`:""}
    ${res.heard?`<div class="pr-heard">Máy nghe được: <q>${esc(res.heard)}</q>${res.alts&&res.alts.length>1?` · hoặc: ${res.alts.slice(1,4).map(esc).join(", ")}`:""}</div>`:""}
    ${(res.errs||[]).length?`<div class="note">Gợi ý: nghe mẫu và so sánh lại; không thể xác định chính xác âm sai từ lời nhận dạng.</div>`:""}
-   <div class="pr-act"><button class="btn small" data-a="say">Nghe mẫu</button>${!w.raw&&o.unit?'<button class="btn small" data-a="sent">Đọc cả câu</button>':""}${window.VHAI&&VHAI.sheet?`<button class="btn small" data-a="ai">${PR_AI_ICON}${res.score>=PASS[PREF.lvl]?"AI luyện nâng cao":"AI gợi ý luyện tập"}</button>`:""}${HAS_REC&&!res.blob?'<button class="btn small" data-a="manual">Ghi âm để nghe lại</button>':""}${o.skip&&!done?'<button class="btn small" data-a="skip">Bỏ qua</button>':""}</div>`;
+   <div class="pr-act"><button class="btn small" data-a="say">Nghe mẫu</button>${!w.raw&&o.unit?'<button class="btn small" data-a="sent">Đọc cả câu</button>':""}${window.VHAI&&VHAI.sheet?`<button class="btn small" data-a="ai">${PR_AI_ICON}${res.score>=PASS?"AI luyện nâng cao":"AI gợi ý luyện tập"}</button>`:""}${HAS_REC&&!res.blob?'<button class="btn small" data-a="manual">Ghi âm để nghe lại</button>':""}${o.skip&&!done?'<button class="btn small" data-a="skip">Bỏ qua</button>':""}</div>`;
   R.hidden=false;try{sp(R,[{translate:"0 16px",scale:.96},{translate:"0 0",scale:1}],SP.pop)}catch(e){}window.vhRevealResult(R);
   return ok};
  const after=(res,self)=>{n++;const ok=show(res,self);if(!best||res.score>best.score)best=res;
@@ -6609,11 +6623,11 @@ function pad(box,w,o){
   if(busy){ENG.finish();st.textContent="Đang kết thúc thu âm và lưu giọng của bạn...";return}
   busy=true;replayToken++;try{TTS&&TTS.cancel()}catch(e){}
   mic.classList.add("on");mic.querySelector("svg")?.remove();mic.insertAdjacentHTML("afterbegin",STOP);mic.setAttribute("aria-label","Dừng");
-  st.textContent=manual||!SR?"Đang mở micro ghi âm...":"Đang mở micro nhận dạng lời nói...";R.hidden=true;try{audio.pause();audio.removeAttribute("src");audio.load()}catch(_){}if(url)URL.revokeObjectURL(url);url=null;blob=null;replay.hidden=true;
+  st.textContent="Đang mở micro ghi âm...";R.hidden=true;try{audio.pause();audio.removeAttribute("src");audio.load()}catch(_){}if(url)URL.revokeObjectURL(url);url=null;blob=null;replay.hidden=true;
   const status=v=>{if(!disposed&&box.isConnected&&busy&&(!padSession||ENG.session===padSession))st.textContent=v};
-  const usePhoneme=!manual&&PREF.engine!=="legacy";if(usePhoneme)window.VHPhoneme?.target(sayable(w.en)[0]).catch(()=>{});
+  const usePhoneme=!manual;if(usePhoneme)window.VHPhoneme?.target(sayable(w.en)[0]).catch(()=>{});
   let r;
-  try{const pending=manual||!SR||usePhoneme?recordManual(setLv,!!w.raw,status):listen(setLv,!!w.raw,status);padSession=ENG.session;r=await pending}
+  try{const pending=recordManual(setLv,!!w.raw,status,usePhoneme);padSession=ENG.session;r=await pending}
   catch(e){r={alts:[],err:e&&e.name==="NotAllowedError"?"not-allowed":"service-error"}}
   busy=false;
   if(disposed||!P.isConnected)return;
@@ -6625,14 +6639,14 @@ function pad(box,w,o){
   const setReplayBlob=value=>{if(!value||disposed||!P.isConnected||busy||replayVersion!==replayToken)return;blob=value;try{audio.pause();audio.removeAttribute("src");audio.load()}catch(e){}if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);showReplay()};
   if(r.blob)setReplayBlob(r.blob);if(r.blobPending)r.blobPending.then(setReplayBlob).catch(()=>{});
   showReplay();
-  if(usePhoneme&&r.blob){
+  if(usePhoneme&&r.blob&&r.err!=="no-speech"){
    busy=true;mic.disabled=true;st.textContent="Đang phân tích từng âm…";
    try{const raw=await window.VHPhoneme.score(r.blob,sayable(w.en)[0]);if(disposed||!P.isConnected)return;
     const phones=(raw.words||[]).flatMap(word=>word.phones||[]).filter(p=>typeof p.ipa==='string'&&Number.isFinite(p.prob));
     if(!phones.length||!Number.isFinite(raw.prob))throw Error('Không phân tích được âm trong bản ghi.');
     const res={score:Math.round(Math.max(0,Math.min(1,raw.prob))*100),phoneme:phones,errs:[],pairs:[],blob:true};after(res,false);
-    if(o.sent)recordSent(res,res.score>=PASS[PREF.lvl]);else if(o.unit)record(o.unit,w,res,res.score>=PASS[PREF.lvl]);
-   }catch(e){if(disposed||!P.isConnected)return;st.textContent='Chưa chấm được từng âm. Hãy thử lại hoặc chọn chế độ cũ trong Cài đặt.';R.innerHTML='<div class="pr-err warn">'+esc(st.textContent)+'</div><div class="pr-act"><button class="btn primary small" data-a="retry">Thử lại</button><button class="btn small" data-a="say">Nghe mẫu</button></div>';R.hidden=false;window.vhRevealResult(R)}finally{busy=false;if(!done&&P.isConnected)mic.disabled=false}return;
+    if(o.sent)recordSent(res,res.score>=PASS);else if(o.unit)record(o.unit,w,res,res.score>=PASS);
+   }catch(e){if(disposed||!P.isConnected)return;st.textContent='Chưa chấm được từng âm. Hãy kiểm tra kết nối và thử lại.';R.innerHTML='<div class="pr-err warn">'+esc(st.textContent)+'</div><div class="pr-act"><button class="btn primary small" data-a="retry">Thử lại</button><button class="btn small" data-a="say">Nghe mẫu</button></div>';R.hidden=false;window.vhRevealResult(R)}finally{busy=false;if(!done&&P.isConnected)mic.disabled=false}return;
   }
   if(r.err==="nosr"){
    if(blob){st.textContent="Đã ghi âm. Hãy nghe lại trước khi tự đánh giá.";selfRate()}
@@ -6645,7 +6659,7 @@ function pad(box,w,o){
    if(r.partial)res.provisional=true;
    after(res,false);
    if(r.partial)st.textContent="Máy chưa nghe trọn vẹn. Bạn có thể đọc lại.";
-   if(o.sent)recordSent(res,res.score>=PASS[PREF.lvl]);else if(o.unit)record(o.unit,w,res,res.score>=PASS[PREF.lvl]);
+   if(o.sent)recordSent(res,res.score>=PASS);else if(o.unit)record(o.unit,w,res,res.score>=PASS);
   }catch(e){console.warn("Voc Hub: lỗi xử lý kết quả phát âm",e);recover("service-error")}
 
  };
@@ -6654,7 +6668,7 @@ function pad(box,w,o){
   else if(a==="mine"&&url){audio.currentTime=0;audio.play().catch(()=>toast("Không phát được bản ghi"))}
   else if(a==="ai")askAI(w,best||{score:0,errs:[],heard:""});
   else if(a==="skip")finish(false,best||{score:0,errs:[]});
-  else if(a==="selfok"||a==="selfno"){const res={score:a==="selfok"?Math.max(PASS[PREF.lvl],85):Math.max(0,PASS[PREF.lvl]-25),errs:[],pairs:[],self:true};after(res,true)}
+  else if(a==="selfok"||a==="selfno"){const res={score:a==="selfok"?Math.max(PASS,85):Math.max(0,PASS-25),errs:[],pairs:[],self:true};after(res,true)}
   else if(a==="sent"){ENG.stop();sheet(w,o.unit,null,{mode:"sent"})}});
  return{mic:()=>go(),stop:()=>ENG.stop(),get busy(){return busy}}}
 
@@ -6666,7 +6680,7 @@ function askAI(w,res){if(!window.VHAI||!VHAI.sheet)return toast("Chưa mở đư
  VHAI.sheet("Phát âm “"+t+"”",{prompt:`Một học sinh THCS người Việt đang luyện phát âm từ/cụm từ tiếng Anh “${t}” ${w.ipa||""} (nghĩa: ${w.vi||""}). Giọng chuẩn đang luyện: ${lang()==="en-GB"?"Anh-Anh":"Anh-Mỹ"}.
 Máy nhận dạng giọng nói nghe thành: ${res.heard?`“${res.heard}”`:"(không rõ)"}${res.alts&&res.alts.length>1?` (các phương án khác: ${res.alts.slice(1,4).join(", ")})`:""}. Mức máy nhận ra lời nói: ${res.score}/100.
 Thông tin tham khảo: ${res.phoneme?"Mô hình phân tích từng âm; các âm nên luyện lại là "+res.phoneme.filter(p=>p.prob<0.65).map(p=>p.ipa).join(", "):"Ứng dụng chỉ nhận dạng lời nói, không xác định chắc chắn âm sai"}.
-${res.score>=PASS[PREF.lvl]?`Máy nhận dạng được nội dung; chưa thể kết luận phát âm chuẩn. Hãy trả lời bằng tiếng Việt, ngắn gọn (dưới 150 từ), gồm:
+${res.score>=PASS?`Máy nhận dạng được nội dung; chưa thể kết luận phát âm chuẩn. Hãy trả lời bằng tiếng Việt, ngắn gọn (dưới 150 từ), gồm:
 1. Một điểm nhỏ để đọc tự nhiên hơn (nối âm, nhấn nhá, độ dài nguyên âm).
 2. Một câu tiếng Anh ngắn trình độ lớp 9 có chứa “${t}” để luyện đọc cả câu (kèm dịch).
 3. Một cặp từ dễ nhầm (minimal pair) với âm khó trong từ này để luyện phân biệt.`:`Hãy trả lời bằng tiếng Việt, ngắn gọn (dưới 150 từ), gồm:
@@ -6804,12 +6818,12 @@ function weakestCat(){const e=S().e;return DRILL.filter(k=>e[k]).sort((a,b)=>e[b
  lst.addEventListener("click",e=>{const b=e.target.closest(".pr-mini");if(!b)return;e.stopPropagation();const r=b.closest(".wrow"),u=unit(),w=u.words[+r.dataset.i];if(w)sheet(w,u)},true)})();
 
 /* ---------- 10. Lab: tab "Phát âm" ---------- */
-function lab(B){const s=S(),pass=PASS[PREF.lvl],by={};UNITS.forEach(u=>u.words.forEach(w=>by[key(u,w)]={u,w}));
+function lab(B){const s=S(),pass=PASS,by={};UNITS.forEach(u=>u.words.forEach(w=>by[key(u,w)]={u,w}));
  const wc=weakestCat(),avg=s.n?Math.round(s.sum/s.n):0,rate=s.n?Math.round(s.ok/s.n*100):0;
  const errs=Object.entries(s.e).filter(([k,v])=>CAT[k]&&v>0).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...errs.map(x=>x[1]));
  const weak=Object.entries(s.w).filter(([k,x])=>by[k]&&x.best<pass).sort((a,b)=>a[1].best-b[1].best).slice(0,12);
  const days=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*864e5),k=d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();return{l:i===6?"Nay":d.getDate()+"/"+(d.getMonth()+1),n:(s.d[k]||{}).n||0}}),dm=Math.max(1,...days.map(d=>d.n));
- const eng=PREF.engine!=="legacy"?"Pronunciada phân tích các âm trong bản ghi trên thiết bị. Kết quả chỉ mang tính tham khảo.":!SR?"Trình duyệt này không có nhận dạng giọng nói: chỉ ghi âm để tự so. Nên dùng Chrome hoặc Edge.":ENG.useLocal()?"Đang chấm ngay trên máy (offline, giọng nói không gửi ra ngoài).":"Đang chấm qua dịch vụ nhận dạng giọng nói của trình duyệt (cần mạng). Có thể tải gói offline trong Cài đặt.";
+ const eng="Pronunciada phân tích các âm trong bản ghi trên thiết bị. Kết quả chỉ mang tính tham khảo.";
  B.innerHTML=`<div class="box"><div class="gh-t"><button class="ginfo" data-sfx="tab" data-how="pr" aria-label="Cách hoạt động">!</button>Luyện phát âm</div><div class="lab-st"><div><b>${s.n}</b>lượt đọc</div><div><b>${rate}%</b>đạt</div><div><b>${avg}</b>điểm TB</div><div><b>${s.sn||0}</b>câu đã đọc</div></div><p class="note">${esc(eng)}</p><div class="row" style="justify-content:flex-start">${wc?`<button class="btn primary" id="prMine">Luyện theo lỗi của em: ${esc(CAT[wc])}</button>`:""}<button class="btn${wc?"":" primary"}" id="prGo">Luyện 10 từ Unit ${esc(unit().no)}</button><button class="btn" id="prSent">Đọc câu · Unit ${esc(unit().no)}</button>${weak.length?`<button class="btn" id="prWeak">Luyện ${weak.length} từ yếu</button>`:""}</div></div>
  <div class="box"><div class="lbl">Lỗi em hay mắc</div>${errs.length?`<div class="pr-bars" id="prBars">${errs.map(([k,v])=>`<div><span>${esc(CAT[k])}</span><em><i style="width:${v/mx*100}%"></i></em><b>${v}</b>${DRILL.includes(k)?`<button class="btn small" data-d="${k}">Luyện</button>`:"<span></span>"}</div>`).join("")}</div><p class="note">Đây là dự đoán từ những gì máy nghe được. Bấm “Luyện” để app chọn các từ có đúng loại âm đó.</p>`:'<p class="note">Chưa có dữ liệu. Hãy luyện nói vài từ, hoặc chọn một loại âm bên dưới để luyện.</p>'}<div class="lbl" style="margin-top:6px">Chọn loại âm muốn luyện</div><div class="chips" id="prCats">${DRILL.map(k=>`<button data-d="${k}">${esc(CAT[k])}</button>`).join("")}</div></div>
  <div class="box"><div class="lbl">Từ cần luyện lại (dưới ${pass} điểm)</div>${weak.length?`<div class="chips" id="prW">${weak.map(([k,x])=>`<button data-k="${esc(k)}">${esc(by[k].w.en)} · ${x.best}</button>`).join("")}</div>`:'<p class="note">Chưa có từ nào dưới ngưỡng. Tốt lắm!</p>'}</div>
@@ -6825,18 +6839,10 @@ VH.on("pron",()=>{const lb=document.querySelector('#labT [data-t="pr"]');if(lb&&
 
 /* ---------- 11. Cài đặt ---------- */
 function renderSet(){const el=$("prSet");if(!el)return;
- const st=!SR?"Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (nên dùng Chrome/Edge). Vẫn ghi âm để tự so được.":ENG.local==="available"?(PREF.local?"Nhận dạng offline: đã sẵn sàng trên máy này.":"Có gói offline nhưng đang tắt."):ENG.local==="downloadable"||ENG.local==="downloading"?"Có thể tải gói nhận dạng offline (một lần, sau đó không cần mạng).":"Nhận dạng qua mạng (máy này chưa hỗ trợ chế độ offline).";
- el.innerHTML=`<div class="pr-set"><label for="prEngine">Phương pháp chấm phát âm</label><select id="prEngine"><option value="phoneme" ${PREF.engine!=="legacy"?"selected":""}>Pronunciada · phân tích từng âm</option><option value="legacy" ${PREF.engine==="legacy"?"selected":""}>Nhận dạng giọng nói trước đây</option></select><p class="vs-note" id="prEngineStatus"></p><div class="vs-seg" role="group" aria-label="Mức chấm">${LVN.map((n,i)=>`<button type="button" data-lv="${i}" aria-pressed="${PREF.lvl===i}" data-sfx="tap">${n} (${PASS[i]})</button>`).join("")}</div>
- <button type="button" class="tool" id="prRec" aria-pressed="${PREF.rec}" data-sfx="tap">Cho phép ghi âm dự phòng: ${PREF.rec?"Bật":"Tắt"}</button>
- ${SR&&ENG.local!=="unsupported"&&ENG.local!=="unknown"?`<button type="button" class="tool" id="prLoc" aria-pressed="${PREF.local}" data-sfx="tap">Ưu tiên chấm offline: ${PREF.local?"Bật":"Tắt"}</button>`:""}
- ${SR&&SR.install&&(ENG.local==="downloadable"||ENG.local==="downloading")?'<button type="button" class="btn small" id="prInst">Tải gói nhận dạng offline</button>':""}
- <button type="button" class="btn small" id="prTest">Thử micro</button><p class="vs-note">${esc(st)}</p></div>`;
- const engine=$("prEngine");engine.onchange=()=>{PREF.engine=engine.value;savePref();renderSet()};const state=window.VHPhoneme?.status();$("prEngineStatus").textContent=PREF.engine==='legacy'?'Đang dùng nhận dạng giọng nói trước đây.':state?.state==='ready'?'Bộ phân tích âm đã sẵn sàng.':state?.state==='error'?'Chưa tải được bộ phân tích âm. Kiểm tra kết nối và tải lại trang.':`Đang tải bộ phân tích âm: ${state?.percent||0}%`;
- el.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>{PREF.lvl=+b.dataset.lv;savePref();renderSet()});
- $("prRec").onclick=()=>{PREF.rec=!PREF.rec;savePref();renderSet()};
- const lc=$("prLoc");if(lc)lc.onclick=async()=>{PREF.local=!PREF.local;savePref();await ENG.probe();renderSet()};
- const ib=$("prInst");if(ib)ib.onclick=async()=>{ib.disabled=true;ib.textContent="Đang tải…";try{const ok=await SR.install({langs:[lang()],processLocally:true});toast(ok?"Đã tải gói nhận dạng offline":"Chưa tải được gói offline")}catch(e){toast("Chưa tải được gói offline")}await ENG.probe();renderSet()};
+ el.innerHTML=`<div class="pr-set"><p class="vs-note"><strong>Pronunciada</strong> · phân tích từng âm trên thiết bị</p><p class="vs-note" id="prEngineStatus"></p><p class="vs-note">Đạt từ 90/100 điểm.</p><button type="button" class="btn small" id="prTest">Thử micro</button></div>`;
+ const state=window.VHPhoneme?.status();$("prEngineStatus").textContent=state?.state==='ready'?'Bộ phân tích âm đã sẵn sàng.':state?.state==='error'?'Chưa tải được bộ phân tích âm. Kiểm tra kết nối và tải lại trang.':`Đang tải bộ phân tích âm: ${state?.percent||0}%`;
  $("prTest").onclick=()=>{const u=unit(),w=u.words[0]||{en:"hello",ipa:"/həˈləʊ/",vi:"xin chào"};sheet(w,u)}}
+
 (()=>{const t=document.querySelector("#settingsSheet .tools");if(!t)return;const ref=[...t.querySelectorAll(".slabel")].find(x=>/Hiển thị/.test(x.textContent));const lb=document.createElement("div");lb.className="slabel";lb.textContent="Luyện nói (micro)";const box=document.createElement("div");box.id="prSet";if(ref){t.insertBefore(lb,ref);t.insertBefore(box,ref)}else{t.append(lb,box)}})();
 
 /* ---------- vá phiên âm còn thiếu trong dữ liệu đã lưu ở máy ---------- */
