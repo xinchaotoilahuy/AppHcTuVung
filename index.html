@@ -1542,6 +1542,7 @@ html.sizing{transition:font-size .55s cubic-bezier(.16,1,.3,1)}
 .pr-cmp .ok{background:var(--good-soft);border-color:var(--good-edge);color:var(--good)}
 .pr-cmp .mid{background:#fff4ce;border-color:#dfaa23;color:#805900}
 .pr-cmp .bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.pr-word-groups{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%}.pr-word-group{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--paper);max-width:100%}.pr-word-group strong{font-size:.9rem;overflow-wrap:anywhere}.pr-word-group .pr-cmp{gap:4px}.pr-word-group .pr-cmp span{padding:3px 7px}.pr-word-missing{font-size:.8rem;color:var(--muted)}
 .pr-heard{font-size:.88rem;color:var(--muted);font-weight:700}
 .pr-heard q{color:var(--fg);font-weight:900}
 .pr-errs{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left}
@@ -6600,8 +6601,11 @@ function pad(box,w,o){
   const pass=PASS,ok=res.score>=pass,col=res.score>=pass?"var(--good)":res.score>=pass-15?"var(--sun-d)":"var(--bad)";
   const words=(res.pairs||[]).map(([t,h])=>`<span class="${h===t?"ok":"bad"}">${esc(t)}</span>`).join("");
   const verd=self?(ok?"Em tự chấm: giống mẫu":"Em tự chấm: chưa giống"):res.score>=95?"Tuyệt vời!":ok?"Đạt rồi!":res.score>=pass-15?"Gần đúng rồi":"Chưa đúng, thử lại nhé";
+  const phoneChip=p=>`<span class="${p.prob>=0.9?"ok":p.prob>=0.65?"mid":"bad"}" title="Mức phù hợp ${Math.round(p.prob*100)}%">/${esc(p.ipa)}/</span>`;
+  const wordGroups=Array.isArray(res.analysis?.words)?res.analysis.words:[];
+  const phoneMarkup=wordGroups.length>1?`<div class="pr-word-groups" aria-label="Các âm theo từng từ">${wordGroups.map(word=>{const valid=(word.phones||[]).filter(p=>typeof p.ipa==='string'&&Number.isFinite(p.prob));return `<div class="pr-word-group"><strong>${esc(word.text||'')}</strong>${valid.length?`<div class="pr-cmp">${valid.map(phoneChip).join('')}</div>`:'<div class="pr-word-missing">Chưa phân tích được âm</div>'}${word.omitted?'<div class="pr-word-missing">Có thể chưa đọc rõ từ này</div>':''}</div>`}).join('')}</div>`:`<div class="pr-cmp" aria-label="Các âm trong từ">${(res.phoneme||[]).map(phoneChip).join('')}</div>`;
   R.innerHTML=`<div class="pr-score">${self?"":`<div class="pr-ring" style="--p:${res.score};--c:${col}"><b>${res.score}</b></div>`}<div class="pr-verd">${verd}${self?"<small>Không có nhận dạng giọng nói</small>":""}</div></div>
-   ${res.phoneme?`<div class="pr-cmp" aria-label="Các âm trong từ">${res.phoneme.map(p=>`<span class="${p.prob>=0.9?"ok":p.prob>=0.65?"mid":"bad"}" title="Mức phù hợp ${Math.round(p.prob*100)}%">/${esc(p.ipa)}/</span>`).join(" ")}</div><p class="note">Xanh: từ 90%; vàng: từ 65% đến dưới 90%; đỏ: dưới 65%. Đây là kết quả ước lượng của mô hình.</p>`:words&&!self?`<div class="pr-cmp">${words}</div>`:""}
+   ${res.phoneme?`${phoneMarkup}<p class="note">Đây là kết quả ước lượng của mô hình.</p>`:words&&!self?`<div class="pr-cmp">${words}</div>`:""}
    ${res.heard?`<div class="pr-heard">Máy nghe được: <q>${esc(res.heard)}</q>${res.alts&&res.alts.length>1?` · hoặc: ${res.alts.slice(1,4).map(esc).join(", ")}`:""}</div>`:""}
    ${(res.errs||[]).length?`<div class="note">Gợi ý: nghe mẫu và so sánh lại; không thể xác định chính xác âm sai từ lời nhận dạng.</div>`:""}
    <div class="pr-act"><button class="btn small" data-a="say">Nghe mẫu</button>${!w.raw&&o.unit?'<button class="btn small" data-a="sent">Đọc cả câu</button>':""}${window.VHAI&&VHAI.sheet?`<button class="btn small" data-a="ai">${PR_AI_ICON}${res.score>=PASS?"AI luyện nâng cao":"AI gợi ý luyện tập"}</button>`:""}${HAS_REC&&!res.blob?'<button class="btn small" data-a="manual">Ghi âm để nghe lại</button>':""}${o.skip&&!done?'<button class="btn small" data-a="skip">Bỏ qua</button>':""}</div>`;
