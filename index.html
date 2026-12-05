@@ -1540,6 +1540,7 @@ html.sizing{transition:font-size .55s cubic-bezier(.16,1,.3,1)}
 .pr-cmp{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .pr-cmp span{border-radius:10px;padding:3px 9px;font-weight:900;border:2px solid var(--line)}
 .pr-cmp .ok{background:var(--good-soft);border-color:var(--good-edge);color:var(--good)}
+.pr-cmp .mid{background:#fff4ce;border-color:#dfaa23;color:#805900}
 .pr-cmp .bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
 .pr-heard{font-size:.88rem;color:var(--muted);font-weight:700}
 .pr-heard q{color:var(--fg);font-weight:900}
@@ -6184,13 +6185,14 @@ add("bot",HELLO);show();
 <script id="vh-phoneme-loader">
 (()=>{
  let frame,resolveReady,rejectReady,status={state:'loading',percent:0},seq=0;const jobs=new Map(),listeners=new Set(),targets=new Map();
- const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject});ready.catch(()=>{});
- function update(patch){status={...status,...patch};listeners.forEach(fn=>fn(status));const el=document.getElementById('vh-phoneme-load-status');if(el)el.textContent=status.state==='ready'?'Bộ chấm phát âm đã sẵn sàng':status.state==='error'?'Chưa tải được bộ chấm phát âm; có thể thử lại trong Cài đặt':status.state==='initializing'?'Đang khởi động bộ chấm phát âm…':'Đang tải bộ chấm phát âm · '+(status.percent||0)+'%'}
- function start(){if(frame)return ready;frame=document.createElement('iframe');frame.hidden=true;frame.title='Bộ chấm phát âm';frame.src='pronunciada/engine.html';document.body.appendChild(frame);return ready}
+ let ready;function resetReady(){ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject});ready.catch(()=>{})}resetReady();
+ function update(patch){status={...status,...patch};listeners.forEach(fn=>fn(status));document.dispatchEvent(new CustomEvent('vh-phoneme-status',{detail:status}));const el=document.getElementById('vh-phoneme-load-status');if(el)el.textContent=status.state==='ready'?'Bộ chấm phát âm đã sẵn sàng':status.state==='error'?'Chưa tải được bộ chấm phát âm; có thể thử lại trong Cài đặt':status.state==='initializing'?'Đang khởi động bộ chấm phát âm…':'Đang tải bộ chấm phát âm · '+(status.percent||0)+'%'}
+ function start(){if(frame&&status.state!=='error')return ready;if(frame){frame.remove();frame=null;resetReady();update({state:'loading',percent:0,error:null})}frame=document.createElement('iframe');frame.hidden=true;frame.title='Bộ chấm phát âm';frame.src='pronunciada/engine.html';document.body.appendChild(frame);return ready}
  window.addEventListener('message',e=>{if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.source!=='vh-phoneme-engine')return;const d=e.data;if(d.type==='progress')update({percent:d.percent});else if(d.type==='loading')update({state:'initializing'});else if(d.type==='ready'){update({state:'ready',percent:100});resolveReady()}else if(d.type==='error'){update({state:'error',error:d.message});rejectReady(Error(d.message))}else if(d.type==='result'){const j=jobs.get(d.id);if(j){jobs.delete(d.id);clearTimeout(j.timer);d.error?j.reject(Error(d.error)):j.resolve(d.result)}}});
  async function target(text){if(!targets.has(text)){const p=(async()=>{for(let n=0;n<80&&!window.VHAccounts?.requestPronTarget;n++)await new Promise(r=>setTimeout(r,100));if(!window.VHAccounts?.requestPronTarget)throw Error('Dịch vụ âm chuẩn chưa sẵn sàng');return VHAccounts.requestPronTarget({text})})();targets.set(text,p);p.catch(()=>targets.delete(text))}return targets.get(text)}
  async function score(blob,text){const [t,a]=await Promise.all([target(text),blob.arrayBuffer(),start()]);return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{jobs.delete(id);reject(Error('Chấm phát âm mất quá lâu'))},90000);jobs.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({type:'score',id,target:t,audio:a},location.origin,[a])})}
  window.VHPhoneme={start,score,target,status:()=>status,on(fn){listeners.add(fn);fn(status);return()=>listeners.delete(fn)}};
+ window.addEventListener('online',()=>{if(status.state==='error')start()});
  if(location.protocol==='http:'||location.protocol==='https:')start();else{update({state:'error',error:'Mở ứng dụng qua HTTPS để sử dụng Pronunciada'});rejectReady(Error('Mở ứng dụng qua HTTPS'))}
 })();
 </script>
@@ -6569,7 +6571,7 @@ VH.on("prune",({ok})=>{const s=store.get("pron",null);if(!s||!s.w)return;let c=0
 let SEQ=0;
 function pad(box,w,o){
  try{box.querySelectorAll(".pr-pad").forEach(x=>x._prDispose&&x._prDispose())}catch(e){}
- o=o||{};const id="pr"+(++SEQ),tries=o.tries||0,tips=o.base?tipsFor(o.base,o.focus).slice(0,2):tipsFor(w,o.focus);let n=0,best=null,busy=false,blob=null,url=null,done=false,padSession=null,disposed=false,replayToken=0;
+ o=o||{};const id="pr"+(++SEQ),tries=o.tries||0,tips=o.base?tipsFor(o.base,o.focus).slice(0,2):tipsFor(w,o.focus);let n=0,best=null,latest=null,busy=false,blob=null,url=null,done=false,padSession=null,disposed=false,replayToken=0;
  const target=w.raw?w.en:sayable(w.en)[0];
  const kwHtml=()=>{const t=esc(target),k=esc(w.kw||"");if(!k)return t;const i=t.toLowerCase().indexOf(k.toLowerCase());return i<0?t:t.slice(0,i)+'<b class="kw">'+t.slice(i,i+k.length)+"</b>"+t.slice(i+k.length)};
  box.innerHTML=`<div class="pr-pad" id="${id}">
@@ -6598,14 +6600,14 @@ function pad(box,w,o){
   const pass=PASS,ok=res.score>=pass,col=res.score>=pass?"var(--good)":res.score>=pass-15?"var(--sun-d)":"var(--bad)";
   const words=(res.pairs||[]).map(([t,h])=>`<span class="${h===t?"ok":"bad"}">${esc(t)}</span>`).join("");
   const verd=self?(ok?"Em tự chấm: giống mẫu":"Em tự chấm: chưa giống"):res.score>=95?"Tuyệt vời!":ok?"Đạt rồi!":res.score>=pass-15?"Gần đúng rồi":"Chưa đúng, thử lại nhé";
-  R.innerHTML=`<div class="pr-score">${self?"":`<div class="pr-ring" style="--p:${res.score};--c:${col}"><b>${res.score}</b></div>`}<div class="pr-verd">${verd}<small>${self?"Không có nhận dạng giọng nói":res.phoneme?`Phân tích âm bằng Pronunciada · ngưỡng ${pass}/100`:`Nhận dạng lời nói · ngưỡng ${pass}/100`}</small></div></div>
-   ${res.phoneme?`<div class="pr-cmp" aria-label="Các âm trong từ">${res.phoneme.map(p=>`<span class="${p.prob>=0.65?"ok":"bad"}" title="Mức phù hợp ${Math.round(p.prob*100)}%">/${esc(p.ipa)}/</span>`).join(" ")}</div><p class="note">Âm màu đỏ là âm nên nghe lại và luyện thêm. Đây là kết quả ước lượng của mô hình.</p>`:words&&!self?`<div class="pr-cmp">${words}</div>`:""}
+  R.innerHTML=`<div class="pr-score">${self?"":`<div class="pr-ring" style="--p:${res.score};--c:${col}"><b>${res.score}</b></div>`}<div class="pr-verd">${verd}${self?"<small>Không có nhận dạng giọng nói</small>":""}</div></div>
+   ${res.phoneme?`<div class="pr-cmp" aria-label="Các âm trong từ">${res.phoneme.map(p=>`<span class="${p.prob>=0.9?"ok":p.prob>=0.65?"mid":"bad"}" title="Mức phù hợp ${Math.round(p.prob*100)}%">/${esc(p.ipa)}/</span>`).join(" ")}</div><p class="note">Xanh: từ 90%; vàng: từ 65% đến dưới 90%; đỏ: dưới 65%. Đây là kết quả ước lượng của mô hình.</p>`:words&&!self?`<div class="pr-cmp">${words}</div>`:""}
    ${res.heard?`<div class="pr-heard">Máy nghe được: <q>${esc(res.heard)}</q>${res.alts&&res.alts.length>1?` · hoặc: ${res.alts.slice(1,4).map(esc).join(", ")}`:""}</div>`:""}
    ${(res.errs||[]).length?`<div class="note">Gợi ý: nghe mẫu và so sánh lại; không thể xác định chính xác âm sai từ lời nhận dạng.</div>`:""}
    <div class="pr-act"><button class="btn small" data-a="say">Nghe mẫu</button>${!w.raw&&o.unit?'<button class="btn small" data-a="sent">Đọc cả câu</button>':""}${window.VHAI&&VHAI.sheet?`<button class="btn small" data-a="ai">${PR_AI_ICON}${res.score>=PASS?"AI luyện nâng cao":"AI gợi ý luyện tập"}</button>`:""}${HAS_REC&&!res.blob?'<button class="btn small" data-a="manual">Ghi âm để nghe lại</button>':""}${o.skip&&!done?'<button class="btn small" data-a="skip">Bỏ qua</button>':""}</div>`;
   R.hidden=false;try{sp(R,[{translate:"0 16px",scale:.96},{translate:"0 0",scale:1}],SP.pop)}catch(e){}window.vhRevealResult(R);
   return ok};
- const after=(res,self)=>{n++;const ok=show(res,self);if(!best||res.score>best.score)best=res;
+ const after=(res,self)=>{n++;latest=res;const ok=show(res,self);if(!best||res.score>best.score)best=res;
   const dots=P.querySelectorAll(".pr-tries i");if(dots[n-1])dots[n-1].className=ok?"ok":"no";
   try{SFX.answer(ok)}catch(e){}
   if(ok){try{const r=mic.getBoundingClientRect();burst("ok",r.left+r.width/2,r.top+r.height/2,res.score>=95?20:12)}catch(e){}}
@@ -6644,7 +6646,7 @@ function pad(box,w,o){
    try{const raw=await window.VHPhoneme.score(r.blob,sayable(w.en)[0]);if(disposed||!P.isConnected)return;
     const phones=(raw.words||[]).flatMap(word=>word.phones||[]).filter(p=>typeof p.ipa==='string'&&Number.isFinite(p.prob));
     if(!phones.length||!Number.isFinite(raw.prob))throw Error('Không phân tích được âm trong bản ghi.');
-    const res={score:Math.round(Math.max(0,Math.min(1,raw.prob))*100),phoneme:phones,errs:[],pairs:[],blob:true};after(res,false);
+    const res={score:Math.round(Math.max(0,Math.min(1,raw.prob))*100),phoneme:phones,analysis:raw,errs:[],pairs:[],blob:true};after(res,false);
     if(o.sent)recordSent(res,res.score>=PASS);else if(o.unit)record(o.unit,w,res,res.score>=PASS);
    }catch(e){if(disposed||!P.isConnected)return;st.textContent='Chưa chấm được từng âm. Hãy kiểm tra kết nối và thử lại.';R.innerHTML='<div class="pr-err warn">'+esc(st.textContent)+'</div><div class="pr-act"><button class="btn primary small" data-a="retry">Thử lại</button><button class="btn small" data-a="say">Nghe mẫu</button></div>';R.hidden=false;window.vhRevealResult(R)}finally{busy=false;if(!done&&P.isConnected)mic.disabled=false}return;
   }
@@ -6666,7 +6668,7 @@ function pad(box,w,o){
  P.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||!P.contains(b))return;e.stopPropagation();const a=b.dataset.a;
   if(a==="mic")go();else if(a==="retry")go();else if(a==="manual")go(true);else if(a==="say")speak(w.en);else if(a==="slow")speak(w.en,true);
   else if(a==="mine"&&url){audio.currentTime=0;audio.play().catch(()=>toast("Không phát được bản ghi"))}
-  else if(a==="ai")askAI(w,best||{score:0,errs:[],heard:""});
+  else if(a==="ai")askAI(w,latest||best||{score:0,errs:[],heard:""});
   else if(a==="skip")finish(false,best||{score:0,errs:[]});
   else if(a==="selfok"||a==="selfno"){const res={score:a==="selfok"?Math.max(PASS,85):Math.max(0,PASS-25),errs:[],pairs:[],self:true};after(res,true)}
   else if(a==="sent"){ENG.stop();sheet(w,o.unit,null,{mode:"sent"})}});
@@ -6676,18 +6678,20 @@ const priorPronShowTab=showTab;showTab=function(t,k){if(t!==settings.tab&&ENG.se
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&ENG.session)ENG.stop()});
 /* ---------- 7. AI giải thích lỗi ---------- */
 function askAI(w,res){if(!window.VHAI||!VHAI.sheet)return toast("Chưa mở được trợ lý AI");
- const t=w.raw?w.en:sayable(w.en)[0];
- VHAI.sheet("Phát âm “"+t+"”",{prompt:`Một học sinh THCS người Việt đang luyện phát âm từ/cụm từ tiếng Anh “${t}” ${w.ipa||""} (nghĩa: ${w.vi||""}). Giọng chuẩn đang luyện: ${lang()==="en-GB"?"Anh-Anh":"Anh-Mỹ"}.
-Máy nhận dạng giọng nói nghe thành: ${res.heard?`“${res.heard}”`:"(không rõ)"}${res.alts&&res.alts.length>1?` (các phương án khác: ${res.alts.slice(1,4).join(", ")})`:""}. Mức máy nhận ra lời nói: ${res.score}/100.
-Thông tin tham khảo: ${res.phoneme?"Mô hình phân tích từng âm; các âm nên luyện lại là "+res.phoneme.filter(p=>p.prob<0.65).map(p=>p.ipa).join(", "):"Ứng dụng chỉ nhận dạng lời nói, không xác định chắc chắn âm sai"}.
-${res.score>=PASS?`Máy nhận dạng được nội dung; chưa thể kết luận phát âm chuẩn. Hãy trả lời bằng tiếng Việt, ngắn gọn (dưới 150 từ), gồm:
-1. Một điểm nhỏ để đọc tự nhiên hơn (nối âm, nhấn nhá, độ dài nguyên âm).
-2. Một câu tiếng Anh ngắn trình độ lớp 9 có chứa “${t}” để luyện đọc cả câu (kèm dịch).
-3. Một cặp từ dễ nhầm (minimal pair) với âm khó trong từ này để luyện phân biệt.`:`Hãy trả lời bằng tiếng Việt, ngắn gọn (dưới 150 từ), gồm:
-1. Một âm trong phiên âm để luyện, không kết luận học sinh đã mắc lỗi nào.
-2. Hướng dẫn khẩu hình (môi, lưỡi, hơi, rung) cho âm khó.
-3. Chia âm tiết, đánh dấu âm tiết nhấn trọng âm.
-4. Hai từ quen thuộc có cùng âm để luyện thêm.`}`,key:"pron|"+w.en+"|"+res.heard})}
+ const t=w.raw?w.en:sayable(w.en)[0],raw=res.analysis;
+ const pct=n=>Number.isFinite(n)?Math.round(Math.max(0,Math.min(1,n))*100):null;
+ const report=raw?{
+  diemUocLuong:pct(raw.prob),
+  chiSo:raw.scores&&typeof raw.scores==='object'?Object.fromEntries(Object.entries(raw.scores).filter(([k,v])=>['accuracy','fluency','prosodic','total'].includes(k)&&Number.isFinite(v)).map(([k,v])=>[k,pct(v)])):{},
+  canhBao:Array.isArray(raw.warnings)?raw.warnings.filter(x=>typeof x==='string').slice(0,12):[],
+  cacTu:Array.isArray(raw.words)?raw.words.slice(0,80).map(word=>({tu:String(word.text||''),mucPhuHop:pct(word.prob),coTheBoSot:!!word.omitted,am:Array.isArray(word.phones)?word.phones.filter(p=>typeof p.ipa==='string'&&Number.isFinite(p.prob)).slice(0,80).map(p=>({ipa:p.ipa,mucPhuHop:pct(p.prob),batDauGiay:Number.isFinite(p.start)?p.start:null,ketThucGiay:Number.isFinite(p.end)?p.end:null})):[]})):[]
+ }:null;
+ const payload=report?JSON.stringify(report):'Chưa có dữ liệu phân tích từng âm; không suy đoán điểm hay lỗi.';
+ VHAI.sheet("Phát âm “"+t+"”",{prompt:`Bạn là giáo viên phát âm tiếng Anh cho học sinh THCS Việt Nam. Học sinh đang luyện: “${t}” ${w.ipa||""}; nghĩa: ${w.vi||"chưa cung cấp"}. Giọng tham khảo học sinh chọn: ${lang()==="en-GB"?"Anh-Anh":"Anh-Mỹ"}.
+Dữ liệu của LƯỢT ĐỌC GẦN NHẤT từ Pronunciada (mức phù hợp là ước lượng 0–100, không phải phần trăm chính xác; null nghĩa là không có dữ liệu): ${payload}
+Mốc tham khảo của ứng dụng: từ ${PASS}/100 là đạt; âm dưới 65 là âm nên ưu tiên nghe và luyện lại. Điểm từng âm không cho biết chính xác học sinh đã phát âm thành âm nào. Bạn KHÔNG nghe được bản ghi; chỉ dùng dữ liệu trên, không bịa âm bị thay thế, không khẳng định chắc chắn lỗi hay tự suy diễn điểm, trọng âm, ngữ điệu hoặc mức độ lưu loát khi không có số liệu.
+Hãy dùng tiếng Việt, ngắn gọn, thân thiện và hữu ích. Ưu tiên 1–2 âm có mức phù hợp thấp nhất, nêu ký hiệu IPA kèm mức ước lượng và vị trí/từ tương ứng; hướng dẫn khẩu hình, luồng hơi, cách đặt lưỡi cụ thể và một bài luyện ngắn có thể tương tác. Nếu không có âm dưới 65, chọn điểm yếu nhất nếu có hoặc đề xuất luyện tự nhiên hơn mà không khẳng định có lỗi. Nếu có cảnh báo bản ghi, khuyên ghi lại trước khi kết luận. Có thể đưa ví dụ tiếng Anh ngắn phù hợp với chính âm cần luyện, kèm nghĩa tiếng Việt.`,key:null})}
+
 
 /* ---------- 8. Quiz: dạng "Luyện nói" ---------- */
 TL.speak="Đọc to từ này";
@@ -6843,6 +6847,7 @@ function renderSet(){const el=$("prSet");if(!el)return;
  const state=window.VHPhoneme?.status();$("prEngineStatus").textContent=state?.state==='ready'?'Bộ phân tích âm đã sẵn sàng.':state?.state==='error'?'Chưa tải được bộ phân tích âm. Kiểm tra kết nối và tải lại trang.':`Đang tải bộ phân tích âm: ${state?.percent||0}%`;
  $("prTest").onclick=()=>{const u=unit(),w=u.words[0]||{en:"hello",ipa:"/həˈləʊ/",vi:"xin chào"};sheet(w,u)}}
 
+document.addEventListener('vh-phoneme-status',event=>{const el=document.getElementById('prEngineStatus');if(!el)return;const state=event.detail||{};el.textContent=state.state==='ready'?'Bộ phân tích âm đã sẵn sàng.':state.state==='error'?'Chưa tải được bộ phân tích âm. Ứng dụng sẽ thử lại khi có mạng.':state.state==='initializing'?'Đang khởi động bộ phân tích âm…':`Đang tải bộ phân tích âm trong nền: ${state.percent||0}%`});
 (()=>{const t=document.querySelector("#settingsSheet .tools");if(!t)return;const ref=[...t.querySelectorAll(".slabel")].find(x=>/Hiển thị/.test(x.textContent));const lb=document.createElement("div");lb.className="slabel";lb.textContent="Luyện nói (micro)";const box=document.createElement("div");box.id="prSet";if(ref){t.insertBefore(lb,ref);t.insertBefore(box,ref)}else{t.append(lb,box)}})();
 
 /* ---------- vá phiên âm còn thiếu trong dữ liệu đã lưu ở máy ---------- */
@@ -8959,7 +8964,6 @@ window.vhStartInitialSync=async function(){
    if(incoming.revision>0&&!Array.isArray(incoming.units))throw Error('Học liệu '+(program.name||grade)+' chưa đầy đủ.');
    if(Array.isArray(incoming.units)&&incoming.units.length){const changed=cacheSharedUnits(grade,incoming);if(changed&&grade===PROG.id){UNITS=incoming.units.map(u=>({...u,words:(u.words||[]).map(w=>({...w,image:w.image||BART.get(u.id+'|'+String(w.en||'').toLowerCase())||''}))}));if(!UNITS.some(u=>u.id===settings.unit)){settings.unit=UNITS[0].id;saveSettings()}resetLearn();renderUnits();if(settings.tab==='home'&&window.VHPlus)VHPlus.renderHome()}}
   }
-  try{await Promise.race([window.VHPhoneme.start(),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),90000))])}catch(_){if(phonemeStatus)phonemeStatus.textContent='Bộ chấm phát âm chưa tải xong; bạn vẫn có thể tiếp tục học.';}
   localStorage.removeItem('vh18:first-sync-pending');window.__vhFirstSyncRunning=false;window.vhFinishStartSync(true);setSharedStatus('');
  }catch(e){title.textContent='Chưa cập nhật xong học liệu';message.textContent=(e&&e.message||'Không kết nối được máy chủ.')+' Bạn có thể thử lại hoặc dùng dữ liệu có sẵn trên thiết bị.';actions.hidden=false}
  finally{firstSyncBusy=false}
