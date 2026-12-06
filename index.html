@@ -10,6 +10,9 @@
 <title>VocaMigo · Học tiếng Anh mỗi ngày</title>
 
 <!-- Offline mode: dùng font có sẵn trên thiết bị, không tải Google Fonts. -->
+<script>
+try{const theme=localStorage.getItem('vh:appearance');if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme}catch(_){}
+</script>
 <style>
 [hidden]{display:none!important}
 :root{--bg:#fff;--paper:#fff;--fg:#4b4b4b;--muted:#777;--line:#e5e5e5;--grid:#f7f7f7;--green:#58cc02;--green-d:#58a700;--blue:#1cb0f6;--blue-d:#1899d6;--ink:#1899d6;--ink-soft:#ddf4ff;--blue-edge:#84d8ff;--red:#ff4b4b;--red-d:#ea2b2b;--bad:#ea2b2b;--bad-soft:#ffdfe0;--good:#58a700;--good-soft:#d7ffb8;--good-edge:#89e219;--sun:#ffc800;--sun-d:#e5b400;--sun-soft:#fff4cc;--spring:cubic-bezier(.2,1.5,.35,1);--out:cubic-bezier(.16,1,.3,1);--inn:cubic-bezier(.7,0,.84,0);--fb:"Nunito","Be Vietnam Pro","Segoe UI",system-ui,sans-serif;--fi:"Noto Sans","Segoe UI","Lucida Sans Unicode",sans-serif;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -1946,6 +1949,7 @@ body:has(#panel-home:not([hidden])) .units{opacity:.92}@media(min-width:1180px){
 <div class="vs-act"><button type="button" class="btn primary small" id="vsTest" data-sfx="none">Nghe thử giọng</button><button type="button" class="btn small" id="vsReset" data-sfx="none">Đặt lại tốc độ</button></div>
 <p class="vs-note">Giọng bạn chọn được lưu trên máy này và dùng cho mọi chương trình, bài học, quiz và trò chơi. Ứng dụng không tự đổi sang giọng khác.</p>
 </div><button class="tool" id="tSound" aria-pressed="true" data-sfx="none" title="Bật hoặc tắt hiệu ứng âm thanh">Âm thanh: Bật</button>
+<div class="slabel">Giao diện</div><div class="vs-seg vh-theme-options" role="group" aria-label="Chọn giao diện"><button type="button" data-vh-theme="light" aria-pressed="false">Sáng</button><button type="button" data-vh-theme="dark" aria-pressed="false">Tối</button><button type="button" data-vh-theme="auto" aria-pressed="false">Tự động</button></div>
 <div class="slabel">Hiển thị</div><button class="tool" id="tBig" aria-pressed="false" data-sfx="tap">Chữ to (trình chiếu)</button><button class="tool" id="tPublish" data-sfx="tap" hidden title="Xuất học liệu ra tệp HTML để chủ app cập nhật bản phát hành">Xuất học liệu HTML</button>
 </div></div></div>
 <input id="wordImageFile" type="file" accept="image/*" hidden><div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -4508,27 +4512,27 @@ cv.onclick=e=>{if(g.busy||g.over||S.end)return;const r=cv.getBoundingClientRect(
   if(ok){if(g.assignment){T.clear();T.add(bi)}hit(10);S.pir.dig=1;$("bt").textContent="Đào thôi!";hud();setTimeout(()=>{if(G===g&&!g.over)reveal(bi)},1000)}
   else{miss();S.shake=8;S.sel=-1;S.pir.dig=0;say(s.x,s.y-36,"Đào hụt!","#ff6b6b");$("bt").textContent="Sai rồi, mất 1 lượt. Chọn lại nhé!";hud();if(g.assignment){S.end=2;$("bt").textContent="Đào hụt. Thua lượt này!"}else if(g.moves<=0)lose();else g.busy=0}
  },true)}}},
-rain:{n:"Mưa Từ",e:"rain",d:"Nghĩa tiếng Việt hiện ở trên, bong bóng từ tiếng Anh rơi xuống. Chạm đúng bong bóng trước khi nó chạm nước (hoặc bấm phím 1–3 theo cột). Chạm sai hoặc để rơi mất bong bóng đúng thì mất 1 tim. Sống sót 45 giây là thắng, càng về sau mưa càng nhanh. Mỗi 5 combo hồi 1 tim.",run(b){
+rain:{n:"Wordfall",e:"rain",d:"Nghĩa tiếng Việt hiện ở trên, bong bóng từ tiếng Anh rơi xuống. Chạm đúng bong bóng trước khi nó chạm nước (hoặc bấm phím 1–3 theo cột). Chạm sai hoặc để rơi mất bong bóng đúng thì mất 1 tim. Sống sót 45 giây là thắng, càng về sau mưa càng nhanh. Mỗi 5 combo hồi 1 tim.",run(b){
 const g=G,u=unit(),W3=[17,50,83],PAL=[["#a45ee8","#8644c9"],["#1ca0e6","#1380b8"],["#ee8a00","#bf6a00"],["#ec5b98","#bf3d73"],["#14a99a","#0d8277"],["#4fae00","#3a8700"]];
 g.lives=3;g.clock=g.cmax=45;
-b.innerHTML=`<div class="rn"><div class="qcenter"><div class="lbl">Chạm bong bóng đúng nghĩa:</div><div class="qprompt vi" id="rnP"></div></div><div class="rnf" id="rnF"><div class="rnw"></div></div><div class="keys"><kbd>1</kbd>–<kbd>3</kbd> chọn bong bóng theo cột</div></div>`;
+b.innerHTML=`<div class="rn"><div class="rn-head"><div class="rn-prompt"><span class="rn-prompt-label">TÌM TỪ TIẾNG ANH</span><div class="qprompt vi" id="rnP"></div></div><div class="rn-feedback" id="rnFeedback" aria-live="polite">Chạm từ đúng trước khi chạm nước</div></div><div class="rnf" id="rnF"><div class="rn-scenery" aria-hidden="true"><i></i><i></i><i></i></div><div class="rnw"></div></div><div class="rn-hint"><span>Chọn từ trước khi chạm nước</span><span class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> chọn theo cột</span></div></div>`;
 $("gTb").hidden=false;hud();
-const F=$("rnF"),pe=$("rnP");let T=null,bs=[],lock=false,last=performance.now(),t0=last,raf=0;
+const F=$("rnF"),pe=$("rnP"),note=$("rnFeedback");let T=null,bs=[],lock=false,last=performance.now(),t0=last,raf=0;
 const gone=(el,ok)=>{if(RM||!el.animate){el.remove();return}el.animate([{scale:1,opacity:1},{scale:ok?1.4:.6,opacity:0}],{duration:240,easing:"ease-out"}).onfinish=()=>el.remove()};
 const clear=ok=>{bs.forEach(q=>gone(q.el,ok&&q.ok));bs=[]};
 const lose=()=>{g.lives--;shake(F,10);F.classList.add("hurt");setTimeout(()=>F.classList.remove("hurt"),300);hud();if(g.lives<=0){cancelAnimationFrame(raf);setTimeout(()=>gEnd(false),450)}};
-function wave(){if(G!==g||g.over)return;lock=false;let w=pick(1)[0];if(w===g.last&&u.words.length>1)w=pick(1)[0];g.last=w;T=w;pe.textContent=w.vi;
+function wave(){if(G!==g||g.over)return;lock=false;let w=pick(1)[0];if(w===g.last&&u.words.length>1)w=pick(1)[0];g.last=w;T=w;pe.textContent=w.vi;note.textContent="Chạm từ đúng trước khi chạm nước";note.className="rn-feedback";
  const set=shuffle([w,...distract(u.words,w,2)]),lanes=shuffle([0,1,2]);
- bs=set.map((x,i)=>{const[c,d]=PAL[Math.random()*PAL.length|0],el=document.createElement("button"),y=-70-i*(25+Math.random()*45);el.type="button";el.className="rb";el.dataset.sfx="none";el.style.cssText=`--x:${W3[lanes[i]]}%;--c:${c};--d:${d};transform:translateY(${y}px)`;el.textContent=x.en;
-  const o={el,w:x,ok:x===w,y,v:60*(.9+Math.random()*.2),lane:lanes[i]};el.onpointerdown=()=>tap(o);F.appendChild(el);return o})}
+ bs=set.map((x,i)=>{const[c,d]=PAL[Math.random()*PAL.length|0],el=document.createElement("button"),y=-70-i*(25+Math.random()*45);el.type="button";el.className="rb";el.dataset.sfx="none";el.style.cssText=`--x:${W3[lanes[i]]}%;--c:${c};--d:${d};transform:translateY(${y}px)`;el.innerHTML='<span class="rb-lane">'+(lanes[i]+1)+'</span><span class="rb-word"></span>';el.querySelector(".rb-word").textContent=x.en;el.setAttribute("aria-label","Cột "+(lanes[i]+1)+": "+x.en);
+  const o={el,w:x,ok:x===w,y,v:(.145+Math.random()*.025),lane:lanes[i]};el.onpointerdown=()=>tap(o);F.appendChild(el);return o})}
 function tap(o){if(G!==g||g.over||lock||!o.el.isConnected)return;const r=o.el.getBoundingClientRect();
- if(o.ok){lock=true;rec(o.w,true);hit(10);SFX.answer(true);speak(o.w.en);try{burst("ok",r.left+r.width/2,r.top+r.height/2,14)}catch(_){}
+ if(o.ok){lock=true;note.textContent="Chính xác! "+o.w.en+" · "+o.w.vi;note.className="rn-feedback good";rec(o.w,true);hit(10);SFX.answer(true);speak(o.w.en);try{burst("ok",r.left+r.width/2,r.top+r.height/2,14)}catch(_){}
   if(g.combo%5===0&&g.lives<3){g.lives++;toast("Hồi 1 tim!")}hud();clear(true);setTimeout(wave,550)}
- else{rec(T,false);g.miss.add(T);miss();SFX.answer(false);gone(o.el,false);bs=bs.filter(q=>q!==o);lose()}}
+ else{note.textContent="Chưa đúng, thử chọn từ khác nhé";note.className="rn-feedback bad";rec(T,false);g.miss.add(T);miss();SFX.answer(false);gone(o.el,false);bs=bs.filter(q=>q!==o);lose()}}
 const loop=now=>{if(G!==g||g.over)return;const dt=Math.min(.05,(now-last)/1000),H=F.clientHeight*.87,sc=1+Math.min(1.3,(now-t0)/45000*1.3);last=now;
- for(const o of bs.slice()){o.y+=o.v*sc*dt;o.el.style.transform=`translateY(${o.y}px)`;
+ for(const o of bs.slice()){o.y+=o.v*H*sc*dt;o.el.style.transform=`translateY(${o.y}px)`;
   if(o.y>H-o.el.offsetHeight*.4){bs=bs.filter(q=>q!==o);gone(o.el,false);
-   if(o.ok&&!lock){lock=true;miss();SFX.answer(false);lose();clear(false);if(g.lives>0)setTimeout(wave,700)}}}
+   if(o.ok&&!lock){lock=true;note.textContent="Đáp án: "+T.en+" · "+T.vi;note.className="rn-feedback bad";rec(T,false);g.miss.add(T);miss();SFX.answer(false);lose();clear(false);if(g.lives>0)setTimeout(wave,700)}}}
  raf=requestAnimationFrame(loop)};
 const kd=e=>{if(G!==g||g.over){removeEventListener("keydown",kd);return}if(e.ctrlKey||e.metaKey||e.altKey||vhShortcutBlocked(e))return;const n=+e.key;if(n>=1&&n<=3){const o=bs.find(q=>q.lane===n-1);if(o)tap(o)}};addEventListener("keydown",kd);
 wave();raf=requestAnimationFrame(loop)}},
@@ -4880,6 +4884,19 @@ document.addEventListener("click",function(e){if(!RM&&e.target.closest&&e.target
   }).observe(list,{childList:true});
  }
 }catch(err){}})();
+</script>
+<script id="vh-appearance-settings">
+(()=>{
+ const options=document.querySelector('.vh-theme-options');if(!options)return;
+ function selected(){const value=document.documentElement.getAttribute('data-theme');return value==='light'||value==='dark'?value:'auto'}
+ function refresh(){const current=selected();options.querySelectorAll('[data-vh-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vhTheme===current)))}
+ options.addEventListener('click',event=>{const button=event.target.closest('[data-vh-theme]');if(!button)return;const value=button.dataset.vhTheme;
+  try{if(value==='auto')localStorage.removeItem('vh:appearance');else localStorage.setItem('vh:appearance',value)}catch(_){}
+  if(value==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=value;refresh();
+ });
+ addEventListener('storage',event=>{if(event.key!=='vh:appearance')return;const value=event.newValue;if(value==='light'||value==='dark')document.documentElement.dataset.theme=value;else document.documentElement.removeAttribute('data-theme');refresh()});
+ refresh();
+})();
 </script>
 <script id="settings-sheet-js">
 (function(){try{
@@ -9929,6 +9946,42 @@ html.big #qRun:has(.vh-ai-question) .opt{font-size:clamp(19px,1.45vw,24px)}
 #card .card-cycle[hidden]{display:none}
 #card .card-cycle:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 @container learn (min-width:36rem){.fcard:has(.word-illustration:not([hidden])){grid-template-areas:"picture word" "picture cycle" "picture ipa" "picture controls" "picture reveal" "picture hint"}.fcard .card-cycle{grid-area:cycle}}
+
+.rn{display:flex;flex-direction:column;min-height:0;gap:12px}
+.rn .qcenter{gap:5px}
+.rn .qprompt.vi{font-size:clamp(1.5rem,3.5vw,2.7rem);line-height:1.2}
+.rn-feedback{min-height:1.5em;color:var(--muted);font-size:.88rem;font-weight:700}
+.rn-feedback.good{color:var(--good)}.rn-feedback.bad{color:var(--bad)}
+.rn .rnf{height:clamp(16rem,48dvh,30rem);background:linear-gradient(180deg,color-mix(in srgb,var(--ink-soft) 65%,var(--paper)),var(--paper) 75%);box-shadow:inset 0 2px 8px rgba(0,0,0,.04)}
+.rnf .rb{display:flex;align-items:center;justify-content:center;gap:7px;min-height:58px;padding:10px 8px;border:2px solid rgba(255,255,255,.45);border-radius:18px;font-size:clamp(.9rem,1.25vw,1.15rem);text-shadow:0 1px 2px rgba(0,0,0,.3);touch-action:manipulation}
+.rnf .rb-lane{position:absolute;left:7px;top:7px;display:grid;place-items:center;width:23px;height:23px;border-radius:8px;background:rgba(0,0,0,.18);font-size:.72rem}
+.rnf .rb-word{max-width:100%;overflow-wrap:anywhere}
+.rnf .rb:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+@media(max-width:600px){.rnf .rb{width:31%;margin-left:-15.5%;font-size:.88rem;min-height:58px}.rnf .rb-lane{position:static;flex:none;width:20px;height:20px}}
+@media(prefers-reduced-motion:reduce){.rnf .rb{transition:none}}
+
+/* Wordfall */
+.rn{gap:14px;width:min(100%,1100px);margin:auto}
+.rn-head{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.rn-prompt{min-width:0;padding:12px 18px;border-radius:18px;background:var(--ink-soft);border:1px solid var(--blue-edge)}
+.rn-prompt-label{display:block;color:var(--ink);font-size:.7rem;font-weight:900;letter-spacing:.1em}
+.rn #rnP{margin-top:3px;color:var(--fg);font-size:clamp(1.35rem,2.6vw,2.3rem);font-weight:900;text-align:left;line-height:1.2}
+.rn-feedback{padding:9px 14px;border-radius:12px;background:var(--grid);text-align:right;font-size:.85rem}
+.rn .rnf{height:clamp(19rem,53dvh,35rem);border:0;border-radius:24px;background:radial-gradient(ellipse at 50% -5%,#416b9e 0,transparent 55%),linear-gradient(170deg,#132e4a,#172c49 65%,#254562);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 10px 25px -16px rgba(12,31,50,.5);isolation:isolate}
+.rn-scenery{position:absolute;inset:0;pointer-events:none;opacity:.4;background-image:radial-gradient(circle,#fff 1px,transparent 2px),radial-gradient(circle,#8edcff 1px,transparent 2px);background-position:0 0,30px 45px;background-size:85px 85px,120px 120px}
+.rn-scenery i{position:absolute;width:23%;height:1px;transform:rotate(-55deg);background:linear-gradient(90deg,transparent,rgba(154,222,255,.55),transparent)}
+.rn-scenery i:nth-child(1){top:25%;left:5%}.rn-scenery i:nth-child(2){top:50%;left:39%}.rn-scenery i:nth-child(3){top:25%;right:4%}
+.rnf .rb{min-height:68px;border:1px solid rgba(255,255,255,.45);border-radius:22px;background:linear-gradient(145deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 5px 0 var(--d),0 14px 24px -8px rgba(0,0,0,.4);color:#fff!important;-webkit-text-fill-color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.55);font-weight:900;z-index:2}
+.rnf .rb::before{left:14%;right:14%;top:6px;height:3px;background:rgba(255,255,255,.35)}
+.rnf .rb-lane{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.25)}
+.rnf .rnw{height:12%;background:linear-gradient(#3cd3df,#158fae);z-index:1;box-shadow:0 -8px 35px rgba(70,221,237,.3)}
+.rn-hint{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:.78rem;font-weight:700}
+.rn-hint .keys{margin:0}
+@media(max-width:600px){.rn{gap:10px}.rn-head{display:block}.rn-prompt{padding:10px 14px}.rn-feedback{margin-top:8px;padding:6px 10px;text-align:left}.rn .rnf{height:clamp(16rem,43dvh,27rem);border-radius:20px}.rnf .rb{min-height:58px;border-radius:16px}.rn-hint .keys{display:none}}
+@media(max-height:520px){.rn{gap:5px}.rn-head{display:flex}.rn .rnf{height:clamp(9rem,43dvh,19rem)}.rn-hint{display:none}}
+
+.vh-theme-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+.vh-theme-options button{min-width:0;padding:8px 4px;text-align:center}
 </style>
 
 </body>
