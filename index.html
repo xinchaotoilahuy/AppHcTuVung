@@ -2365,7 +2365,14 @@ function vhImagePath(value){
 }
 const G6_TRIMMED_IMAGES={"img/077761812d9601.webp":"img/077761812d9601_trim.webp","img/9c3239573b507c.webp":"img/9c3239573b507c_trim.webp","img/66e8c5e3e1e5a0.webp":"img/66e8c5e3e1e5a0_trim.webp","img/c7173328db2c1f.webp":"img/c7173328db2c1f_trim.webp","img/1193c7a217d871.webp":"img/1193c7a217d871_trim.webp","img/030c6386479a1d.webp":"img/030c6386479a1d_trim.webp","img/a84404eba3238c.webp":"img/a84404eba3238c_trim.webp","img/07c96927756163.webp":"img/07c96927756163_trim.webp","img/d92b0e5955db72.webp":"img/d92b0e5955db72_trim.webp","img/64971d8835b56a.webp":"img/64971d8835b56a_trim.webp","img/af51024d46ce9a.webp":"img/af51024d46ce9a_trim.webp","img/ed240b26439fa5.webp":"img/ed240b26439fa5_trim.webp","img/a7e7966ff1b2f6.webp":"img/a7e7966ff1b2f6_trim.webp","img/9ca0467d67bff8.webp":"img/9ca0467d67bff8_trim.webp","img/22a4340a9e64a9.webp":"img/22a4340a9e64a9_trim.webp","img/fd30438a3d90a6.webp":"img/fd30438a3d90a6_trim.webp","img/735d56555bb58b.webp":"img/735d56555bb58b_trim.webp","img/d67d4a08e681cc.webp":"img/d67d4a08e681cc_trim.webp","img/75098c1ee30bfa.webp":"img/75098c1ee30bfa_trim.webp","img/9dfa6a4d726db2.webp":"img/9dfa6a4d726db2_trim.webp","img/7db66d633b2ffa.webp":"img/7db66d633b2ffa_trim.webp","img/1799ad6a6b1dc4.webp":"img/1799ad6a6b1dc4_trim.webp","img/eb678f60d8952b.webp":"img/eb678f60d8952b_trim.webp","img/bb8378896e348f.webp":"img/bb8378896e348f_trim.webp","img/77989e64801c3a.webp":"img/77989e64801c3a_trim.webp","img/d91655b24a58e8.webp":"img/d91655b24a58e8_trim.webp","img/86c9beeec310be.webp":"img/86c9beeec310be_trim.webp","img/24dcdeb23e74e0.webp":"img/24dcdeb23e74e0_trim.webp","img/4c96153ab1c5bf.webp":"img/4c96153ab1c5bf_trim.webp","img/6795439e10cc6c.webp":"img/6795439e10cc6c_trim.webp","img/e24733b36cb4c7.webp":"img/e24733b36cb4c7_trim.webp","img/d6f8b109064175.webp":"img/d6f8b109064175_trim.webp","img/a1851a15f46358.webp":"img/a1851a15f46358_trim.webp","img/ca7ea849c97e57.webp":"img/ca7ea849c97e57_trim.webp","img/35f55828a0043f.webp":"img/35f55828a0043f_trim.webp","img/ee3661ebd4a578.webp":"img/ee3661ebd4a578_trim.webp","img/78f07ac0b9e70a.webp":"img/78f07ac0b9e70a_trim.webp","img/b10cb176fd9585.webp":"img/b10cb176fd9585_trim.webp","img/411b1e9ce8ca52.webp":"img/411b1e9ce8ca52_trim.webp","img/452201ad022846.webp":"img/452201ad022846_trim.webp","img/5cc6992bcda73e.webp":"img/5cc6992bcda73e_trim.webp","img/d549079abf7665.webp":"img/d549079abf7665_trim.webp","img/a48c7d5e26a12e.webp":"img/a48c7d5e26a12e_trim.webp","img/4f5e7ffbf96c19.webp":"img/4f5e7ffbf96c19_trim.webp","img/75c7a7defa6e2a.webp":"img/75c7a7defa6e2a_trim.webp","img/4f2479ec23f4ec.webp":"img/4f2479ec23f4ec_trim.webp"};
 function vhPersonalImage(w){try{const user=window.VHAccounts?.getUser?.(),id=user?.username||'guest';return localStorage.getItem('vh:image:'+encodeURIComponent(id)+'|'+encodeURIComponent(PROG.id)+'|'+encodeURIComponent(unit().id)+'|'+encodeURIComponent(w.en+'|'+w.vi))||w.image||''}catch(_){return w.image||''}}
-function vhImageSrc(value){let path=vhImagePath(value);if(path&&PROG.id==="eng6"&&["u1","u2"].includes(unit().id)&&G6_TRIMMED_IMAGES[path])path=G6_TRIMMED_IMAGES[path];return path?new URL(path,VH_IMAGE_BASE).href:String(value||"");}
+// Ảnh học liệu lưu riêng trên Drive; chỉ mã ảnh đi cùng dữ liệu Unit.
+const vhSharedImageMemory=new Map(),vhSharedImagePending=new Map();
+function vhIsSharedImage(value){return /^vhimg:[A-Za-z0-9_-]{10,120}$/.test(String(value||''))}
+async function vhReadSharedImage(ref){if(vhSharedImageMemory.has(ref))return vhSharedImageMemory.get(ref);if(vhSharedImagePending.has(ref))return vhSharedImagePending.get(ref);const promise=(async()=>{for(let i=0;i<100&&!window.VHAccounts?.getCurriculumImage;i++)await new Promise(r=>setTimeout(r,100));if(!window.VHAccounts?.getCurriculumImage)throw Error('Máy chủ ảnh chưa sẵn sàng.');const result=await VHAccounts.getCurriculumImage(ref.slice(6));if(!/^data:image\/(?:png|jpeg|webp|gif|avif);base64,/i.test(result?.image||''))throw Error('Ảnh không hợp lệ.');vhSharedImageMemory.set(ref,result.image);return result.image})();vhSharedImagePending.set(ref,promise);try{return await promise}finally{vhSharedImagePending.delete(ref)}}
+async function vhCompactCurriculumImages(units,onProgress){const next=units.map(u=>({...u,words:(u.words||[]).map(w=>({...w}))})),tasks=[];for(const u of next)for(const w of u.words)if(/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(w.image||''))tasks.push(w);if(!tasks.length)return next;if(!window.VHAccounts?.storeCurriculumImage)throw Error('Máy chủ ảnh chưa sẵn sàng. Hãy thử lại.');let done=0;for(const w of tasks){const ref=await VHAccounts.storeCurriculumImage(w.image);if(!vhIsSharedImage(ref))throw Error('Máy chủ chưa xác nhận lưu ảnh. Hãy cập nhật Apps Script.');vhSharedImageMemory.set(ref,w.image);w.image=ref;onProgress?.(++done,tasks.length)}return next}
+function vhResolveSharedImages(root){const imgs=[];if(root?.nodeType===1&&root.tagName==='IMG')imgs.push(root);root?.querySelectorAll?.('img').forEach(img=>imgs.push(img));for(const img of imgs){const ref=img.getAttribute('src');if(!vhIsSharedImage(ref)||img.dataset.vhLoadingRef===ref)continue;img.dataset.vhLoadingRef=ref;vhReadSharedImage(ref).then(src=>{if(img.isConnected&&img.getAttribute('src')===ref)img.src=src}).catch(()=>{}).finally(()=>{if(img.dataset.vhLoadingRef===ref)delete img.dataset.vhLoadingRef})}}
+new MutationObserver(records=>{for(const r of records){if(r.type==='attributes')vhResolveSharedImages(r.target);else for(const node of r.addedNodes)vhResolveSharedImages(node)}}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['src']});
+function vhImageSrc(value){if(vhIsSharedImage(value)&&vhSharedImageMemory.has(value))return vhSharedImageMemory.get(value);let path=vhImagePath(value);if(path&&PROG.id==="eng6"&&["u1","u2"].includes(unit().id)&&G6_TRIMMED_IMAGES[path])path=G6_TRIMMED_IMAGES[path];return path?new URL(path,VH_IMAGE_BASE).href:String(value||"");}
 /* Keep only the next three illustrations warm; never change the visible image. */
 const vhImagePrefetch={wanted:[],active:new Map(),ready:new Map(),failed:new Set()};
 function vhPrefetchWordImages(words){
@@ -2374,7 +2381,7 @@ function vhPrefetchWordImages(words){
  function pump(){for(const src of state.wanted){if(state.active.size>=3)break;if(state.ready.has(src)||state.active.has(src)||state.failed.has(src))continue;const img=new Image();img.decoding='async';img.fetchPriority='low';let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timeout);img.onload=img.onerror=null;state.active.delete(src);if(ok&&state.wanted.includes(src))state.ready.set(src,img);else if(!ok)state.failed.add(src);pump()};const timeout=setTimeout(()=>{img.src='';finish(false)},12000);state.active.set(src,img);img.onload=()=>{if(typeof img.decode==='function')img.decode().then(()=>finish(true),()=>finish(true));else finish(true)};img.onerror=()=>finish(false);img.src=src}}
  pump();
 }
-function vhHasPicture(w){const src=String(w&&vhPersonalImage(w)||"");return !!(vhImagePath(src)||/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(src));}
+function vhHasPicture(w){const src=String(w&&vhPersonalImage(w)||"");return !!(vhIsSharedImage(src)||vhImagePath(src)||/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(src));}
 function vhIsDrawn(src){return typeof src==="string"&&src.startsWith("data:image/svg+xml")&&(/vh-drawn|M107(?:%20| )59c20-7/.test(src));}
 /* Ảnh mặc định không cần ghi vào localStorage: mỗi lần mở app tự nạp lại từ file.
    Trước đây cứ lưu 1 thay đổi là cả đống ảnh bị ghi lại, dễ vượt hạn mức ~5 MB của trình duyệt (nhất là Safari/iPhone) và mất tiến độ im lặng. */
@@ -3484,11 +3491,15 @@ let confT;$("resetUnit").onclick=function(){const b=this;
 /* ---------- chế độ giáo viên: mã 3667 ---------- */
 let isTeacher=!!(window.VH18_USER&&(window.VH18_USER.role==="teacher"||window.VH18_USER.username==="imadmin")),editId=null;
 let imageWordIndex=null;
-function saveSharedWordImage(w,data){
+async function saveSharedWordImage(w,data){
  if(!isTeacher)throw Error('Tài khoản không còn quyền giáo viên.');
- if(data.length>500000)throw Error('Ảnh quá lớn để đồng bộ học liệu chung.');
- const old=w.image,base=store.get('units',null);w.image=data;
- try{const packed=JSON.stringify(packUnits(UNITS));if(packed.length>850000)throw Error('Học liệu quá lớn để đồng bộ.');localStorage.setItem(window.vh18StoreKey(PFX,'units'),packed)}catch(e){w.image=old;throw e}
+ if(data.length>500000)throw Error('Ảnh quá lớn. Hãy chọn ảnh nhỏ hơn.');
+ const grade=PROG.id,owner=window.VHAccounts?.getUser?.()?.username,base=store.get('units',null),old=w.image,original=JSON.stringify(UNITS);
+ const snapshot=UNITS.map(u=>({...u,words:u.words.map(x=>({...x,image:x===w?data:x.image}))}));
+ const compact=await vhCompactCurriculumImages(snapshot);
+ if(PROG.id!==grade||!isTeacher||window.VHAccounts?.getUser?.()?.username!==owner||w.image!==old||JSON.stringify(UNITS)!==original||!UNITS.some(u=>u.words.includes(w)))throw Error('Dữ liệu đã thay đổi. Hãy chọn lại ảnh.');
+ const packed=JSON.stringify(packUnits(compact));if(packed.length>850000)throw Error('Dữ liệu chữ của học liệu vượt giới hạn đồng bộ.');localStorage.setItem(window.vh18StoreKey(PFX,'units'),packed);
+ for(let i=0;i<UNITS.length;i++)for(let j=0;j<UNITS[i].words.length;j++)UNITS[i].words[j].image=compact[i].words[j].image;
  if(window.VHCurriculum)window.VHCurriculum.queue(base);
 }
 
@@ -3515,7 +3526,7 @@ $("wordImageFile").addEventListener("change",async e=>{
   });
   const currentUser=window.VHAccounts?.getUser?.()?.username||'guest';
   if(imageWordIndex!==selected||PROG.id!==selected.grade||unit().id!==selected.unitId||!unit().words.includes(selected.word)||currentUser!==selected.uid||!isTeacher){toast('Ngữ cảnh đã thay đổi; vui lòng chọn lại ảnh.');return}
-  saveSharedWordImage(selected.word,data);renderList();renderLearn();
+  await saveSharedWordImage(selected.word,data);renderList();renderLearn();
   toast('Đã lưu ảnh trên máy; học liệu sẽ được đồng bộ.');
  }catch(err){toast(err.message||"Không thể thêm ảnh. Hãy thử ảnh khác.");console.error(err)}
  finally{if(imageWordIndex===selected)imageWordIndex=null;e.target.value=""}
@@ -6133,7 +6144,7 @@ add("bot",HELLO);show();
   if(chat)input.value=document.getElementById('aiIn').value.trim();apply.textContent=chat?'Thêm vào cuộc trò chuyện':teacher?'Dùng cho học liệu chung':'Dùng ảnh này';
   const close=()=>{controller?.abort();mask.remove()};mask.querySelector('.vh-close').onclick=close;mask.addEventListener('click',e=>{if(e.target===mask)close()});mask.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
   generate.onclick=async()=>{const extra=input.value.trim();if(chat&&!extra){status.textContent='Hãy nhập mô tả ảnh.';input.focus();return}controller=new AbortController();generate.disabled=true;apply.hidden=true;preview.hidden=true;mask.querySelector('.vh-image-preview-wrap').hidden=true;image='';waiting.hidden=false;imageWaitText(waiting,'AI đang chuẩn bị mô tả…');status.textContent='';try{if(chat){const specification=await plan(extra,controller.signal,()=>imageWaitText(waiting,'AI đang chuẩn bị lại mô tả…'));if(controller.signal.aborted)return;imageWaitText(waiting,'AI đang tạo hình minh họa…');const result=await VHAccounts.requestImage(specification,controller.signal);if(!result||typeof result.image!=='string'||!result.image.startsWith('data:image/jpeg;base64,'))throw Error('Không nhận được ảnh hợp lệ.');image=result.image}else image=await pooledWordImage(w,extra,controller.signal,message=>imageWaitText(waiting,message));if(controller.signal.aborted)return;preview.src=image;preview.hidden=false;mask.querySelector('.vh-image-preview-wrap').hidden=false;apply.hidden=false;generate.textContent='Tạo ảnh khác';generate.className='btn';status.textContent='Ảnh đã sẵn sàng. Hãy xem trước khi sử dụng.'}catch(e){if(!controller.signal.aborted)status.textContent=e.message||'Chưa tạo được ảnh. Hãy thử lại.'}finally{waiting.hidden=true;generate.disabled=false}};
-  apply.onclick=()=>{if(!image)return;if(options.valid&&!options.valid()){status.textContent='Câu hỏi đã thay đổi. Hãy mở lại để tạo ảnh.';return}if(chat){const msg=document.createElement('div');msg.className='ai-msg bot';const caption=document.createElement('span');caption.textContent='Ảnh AI · '+input.value.trim();const img=document.createElement('img');img.className='vh-generated-image';img.src=image;img.alt='Ảnh AI theo mô tả';msg.append(caption,img);const log=document.getElementById('aiLog');log.append(msg);log.scrollTop=log.scrollHeight;close();return}if(PROG.id!==grade||unit().id!==unitId||!unit().words.includes(w)||(window.VHAccounts.getUser?.()?.username||'guest')!==uid||(teacher&&!isTeacher)){status.textContent='Tài khoản hoặc Unit đã thay đổi. Hãy mở lại từ để dùng ảnh.';return}try{if(teacher)saveSharedWordImage(w,image);else localStorage.setItem(personalKey(w,grade,unitId,uid),image);renderList();renderLearn();if(options.onApplied)options.onApplied(image);close();toast(teacher?'Đã lưu ảnh trên máy; học liệu sẽ được đồng bộ.':'Đã lưu ảnh riêng trên thiết bị.')}catch(error){status.textContent=error.message||'Không lưu được ảnh. Hãy kiểm tra dung lượng thiết bị.'}};
+  apply.onclick=async()=>{if(!image)return;if(options.valid&&!options.valid()){status.textContent='Câu hỏi đã thay đổi. Hãy mở lại để tạo ảnh.';return}if(chat){const msg=document.createElement('div');msg.className='ai-msg bot';const caption=document.createElement('span');caption.textContent='Ảnh AI · '+input.value.trim();const img=document.createElement('img');img.className='vh-generated-image';img.src=image;img.alt='Ảnh AI theo mô tả';msg.append(caption,img);const log=document.getElementById('aiLog');log.append(msg);log.scrollTop=log.scrollHeight;close();return}if(PROG.id!==grade||unit().id!==unitId||!unit().words.includes(w)||(window.VHAccounts.getUser?.()?.username||'guest')!==uid||(teacher&&!isTeacher)){status.textContent='Tài khoản hoặc Unit đã thay đổi. Hãy mở lại từ để dùng ảnh.';return}try{if(teacher)await saveSharedWordImage(w,image);else localStorage.setItem(personalKey(w,grade,unitId,uid),image);renderList();renderLearn();if(options.onApplied)options.onApplied(image);close();toast(teacher?'Đã lưu ảnh trên máy; học liệu sẽ được đồng bộ.':'Đã lưu ảnh riêng trên thiết bị.')}catch(error){status.textContent=error.message||'Không lưu được ảnh. Hãy kiểm tra dung lượng thiết bị.'}};
   input.focus();
  }
  document.addEventListener('click',e=>{const button=e.target.closest('[data-ai-image],#cImageAI');if(!button)return;e.preventDefault();e.stopPropagation();const word=button.id==='cImageAI'?deck[pos]:unit().words[Number(button.dataset.aiImage)];if(word)open(word,false)});
@@ -6203,7 +6214,7 @@ add("bot",HELLO);show();
    Luyện nói dựa trên lời nhận dạng; hỗ trợ nghe lại và tự đánh giá. */
 (()=>{
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
-const CAN_RECORD=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+const CAN_RECORD=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(window.MediaRecorder||window.AudioContext||window.webkitAudioContext));
 const HAS_REC=CAN_RECORD;
 const MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const PK="vhPron";
@@ -6443,6 +6454,12 @@ function recognize(local,long,session,onStatus,audioTrack){
 }
 /* Thu âm kèm hiển thị âm lượng thật; bảo đảm giải phóng tài nguyên khi kết thúc,
    kể cả MediaRecorder không gửi sự kiện onstop. */
+function vhPcmWav(parts,sampleRate){
+ let count=0;for(const part of parts)count+=part.length;if(!count||!Number.isFinite(sampleRate)||sampleRate<8000)return null;
+ const buf=new ArrayBuffer(44+count*2),v=new DataView(buf),write=(offset,text)=>{for(let i=0;i<text.length;i++)v.setUint8(offset+i,text.charCodeAt(i))};
+ write(0,'RIFF');v.setUint32(4,36+count*2,true);write(8,'WAVE');write(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sampleRate,true);v.setUint32(28,sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);write(36,'data');v.setUint32(40,count*2,true);
+ let at=44;for(const part of parts)for(const x of part){const sample=Math.max(-1,Math.min(1,x));v.setInt16(at,sample<0?sample*32768:sample*32767,true);at+=2}return new Blob([buf],{type:'audio/wav'});
+}
 async function openMic(onLevel,signal,record=true){
  let permissionTimeout=null,expired=false,abortListener=null;
  if(signal?.aborted)throw new DOMException('Đã dừng','AbortError');
@@ -6451,29 +6468,30 @@ async function openMic(onLevel,signal,record=true){
  });
  const cancelled=new Promise((_,reject)=>{if(signal){abortListener=()=>{expired=true;reject(new DOMException('Đã dừng','AbortError'))};signal.addEventListener('abort',abortListener,{once:true});if(signal.aborted)abortListener()}});
  const s=await Promise.race([opening,cancelled,new Promise((_,reject)=>{permissionTimeout=setTimeout(()=>{expired=true;reject(new Error('Micro phản hồi quá lâu'))},12000)})]).finally(()=>{clearTimeout(permissionTimeout);if(abortListener)signal?.removeEventListener('abort',abortListener)});
- const chunks=[];let mr=null,ac=null,raf=0;
- try{if(record){mr=new MediaRecorder(s);mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};mr.start()}}catch(e){mr=null}
+ const chunks=[],pcm=[];let mr=null,ac=null,raf=0,processor=null,source=null,silencer=null,sampleRate=0;
+ try{if(record&&window.MediaRecorder){mr=new MediaRecorder(s);mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};mr.start(500)}}catch(e){mr=null}
  let stopPromise=null;
  raf=requestAnimationFrame(()=>{if(stopPromise)return;try{
   const A=window.AudioContext||window.webkitAudioContext;
-  if(A){ac=new A();if(ac.state==="suspended")ac.resume().catch(()=>{});const an=ac.createAnalyser();an.fftSize=512;ac.createMediaStreamSource(s).connect(an);const buf=new Uint8Array(an.fftSize);
+  if(A){ac=new A();if(ac.state==="suspended")ac.resume().catch(()=>{});const an=ac.createAnalyser();an.fftSize=512;source=ac.createMediaStreamSource(s);source.connect(an);sampleRate=ac.sampleRate;
+   if(record&&ac.createScriptProcessor){try{processor=ac.createScriptProcessor(2048,1,1);silencer=ac.createGain();silencer.gain.value=0;processor.onaudioprocess=e=>{if(!stopPromise)pcm.push(new Float32Array(e.inputBuffer.getChannelData(0)))};source.connect(processor);processor.connect(silencer);silencer.connect(ac.destination)}catch(_){processor=null}}
+   const buf=new Uint8Array(an.fftSize);
    const tick=()=>{if(stopPromise)return;an.getByteTimeDomainData(buf);let q=0;for(const v of buf)q+=(v-128)*(v-128);onLevel&&onLevel(Math.min(1,Math.sqrt(q/buf.length)/38));raf=requestAnimationFrame(tick)};tick()}
  }catch(e){}});
  return{track:s.getAudioTracks()[0]||null,stop:()=>{
   if(stopPromise)return stopPromise;
   stopPromise=new Promise(res=>{
    cancelAnimationFrame(raf);onLevel&&onLevel(0);
-   try{ac&&ac.close()}catch(e){}
+   try{if(processor){processor.onaudioprocess=null;processor.disconnect()}if(source)source.disconnect();if(silencer)silencer.disconnect();if(ac)ac.close().catch(()=>{})}catch(e){}
    let settled=false,watchdog=null;
    const end=()=>{if(settled)return;settled=true;clearTimeout(watchdog);
     try{s.getTracks().forEach(t=>t.stop())}catch(e){}
-    res(chunks.length?new Blob(chunks,{type:(mr&&mr.mimeType)||"audio/webm"}):null);
+    const wav=vhPcmWav(pcm,sampleRate);res(wav||(chunks.length?new Blob(chunks,{type:(mr&&mr.mimeType)||chunks[0].type||"audio/webm"}):null));
    };
    // Trong một số trình duyệt onstop không tới; watchdog tránh treo suốt phiên.
    watchdog=setTimeout(end,1550);
    if(mr&&mr.state!=="inactive"){
     mr.onstop=end;
-    try{mr.requestData()}catch(e){}
     try{mr.stop()}catch(e){end()}
    }else end();
   });return stopPromise;
@@ -8934,7 +8952,7 @@ async function openTest(a){
  else showAssignedQuiz(session);
  const arena=by(mode==='game'?'gArena':'qRun');if(arena&&!state.submitted){arena.querySelectorAll('.vh-answer-save-status').forEach(el=>el.remove());answerStatus=document.createElement('div');answerStatus.className='vh-answer-save-status';answerStatus.setAttribute('role','status');answerStatus.setAttribute('aria-live','polite');const top=arena.querySelector(mode==='game'?'.gh':'.qtop');if(top)top.after(answerStatus);else arena.prepend(answerStatus);updateAnswerStatus()}
 }
-window.VHAccounts={requestPronTarget:(data,signal)=>api('pronunciation_target',data,signal),requestAi:(data,signal)=>api('ai_complete',data,signal),requestImage:(data,signal)=>api('ai_image',data,signal),nextWordImage:(data,signal)=>api('image_pool_next',data,signal),generateWordImage:(data,signal)=>api('image_pool_generate',data,signal),getUser:()=>user,getAssignments:()=>pendingTasks,getTasksState:()=>({loaded:tasksLoaded,loading:tasksLoading,error:tasksError}),refreshTasks,openAccount,openClass,renderClass,openRanking:openWeeklyRanking,openTest,requestSync,syncNow,isApplyingProgress:()=>writing};
+window.VHAccounts={storeCurriculumImage:async image=>(await api('curriculum_image_store',{token,image})).ref,getCurriculumImage:id=>api('curriculum_image_get',{id}),requestPronTarget:(data,signal)=>api('pronunciation_target',data,signal),requestAi:(data,signal)=>api('ai_complete',data,signal),requestImage:(data,signal)=>api('ai_image',data,signal),nextWordImage:(data,signal)=>api('image_pool_next',data,signal),generateWordImage:(data,signal)=>api('image_pool_generate',data,signal),getUser:()=>user,getAssignments:()=>pendingTasks,getTasksState:()=>({loaded:tasksLoaded,loading:tasksLoading,error:tasksError}),refreshTasks,openAccount,openClass,renderClass,openRanking:openWeeklyRanking,openTest,requestSync,syncNow,isApplyingProgress:()=>writing};
 const mainAccount=document.querySelector('.side .account-entry');
 if(user)mainAccount.querySelector('span').textContent='Tài khoản';
 document.addEventListener('click',event=>{
@@ -9313,7 +9331,7 @@ html.big #qRun:has(.vh-ai-question) .opt{font-size:clamp(19px,1.45vw,24px)}
 </style>
 <script id="vh-teacher-editor-js">
 (function(){
- const text=document.getElementById('eText'),rows=document.getElementById('eRows'),status=document.getElementById('eAiStatus'),count=document.getElementById('eWordCount'),fill=document.getElementById('eAiFill'),stop=document.getElementById('eAiStop'),form=document.getElementById('editForm');let draft=[],serial=0,job=null,editorOwner='';const currentOwner=()=>window.VHAccounts?.getUser?.()?.username||'guest';
+ const text=document.getElementById('eText'),rows=document.getElementById('eRows'),status=document.getElementById('eAiStatus'),count=document.getElementById('eWordCount'),fill=document.getElementById('eAiFill'),stop=document.getElementById('eAiStop'),form=document.getElementById('editForm');let draft=[],serial=0,job=null,editorOwner='',savingUnit=false;const currentOwner=()=>window.VHAccounts?.getUser?.()?.username||'guest';
  const blank=()=>({id:++serial,en:'',pos:'',ipa:'',vi:''});
  let unitDraftKey='',unitDraftTimer=null,unitDraftRestored=false;
  const draftBar=document.getElementById('eLocalDraft'),unitDraftNotice=()=>{try{draftBar.hidden=!unitDraftKey||!localStorage.getItem(unitDraftKey)||unitDraftRestored}catch(_){draftBar.hidden=true}};
@@ -9406,7 +9424,8 @@ html.big #qRun:has(.vh-ai-question) .opt{font-size:clamp(19px,1.45vw,24px)}
  };
 
  const imageFill=document.getElementById('eAiImages');
- function canFitImage(row,image){if(typeof image!=='string'||image.length>500000)return false;const base=store.get('units',null),target=editId&&UNITS.find(u=>u.id===editId),words=draft.filter(x=>x.en.trim()||x.vi.trim()).map(x=>({en:x.en,pos:x.pos,ipa:x.ipa,vi:x.vi,image:x===row?image:x.image||''})),candidate=target?UNITS.map(u=>u.id===editId?{...u,words}:u):[...UNITS,{id:'c0',no:document.getElementById('eNo').value,name:document.getElementById('eName').value,words}];return JSON.stringify(packUnits(candidate)).length<=850000}
+ function canFitImage(row,image){return typeof image==='string'&&image.length<=500000}
+
  async function generateEditorImages(candidates,replace){
   if(job){status.textContent='Hãy đợi tác vụ AI hiện tại hoặc bấm Dừng AI.';return}if(!isTeacher||currentOwner()!==editorOwner){status.textContent='Tài khoản đã thay đổi. Hãy mở lại Unit.';return}if(!window.VHImageAI?.generateWord){status.textContent='AI tạo ảnh chưa sẵn sàng.';return}
   const pending=candidates.filter(r=>r.en.trim()&&r.vi.trim()&&(replace||!r.image||vhIsDrawn(r.image)));if(!pending.length){status.textContent='Không có từ thiếu ảnh và đã có cả từ tiếng Anh lẫn nghĩa để tạo ảnh.';return}if(replace&&pending[0].image&&!confirm('Tạo ảnh mới thay ảnh hiện tại trong bản chỉnh sửa?'))return;
@@ -9421,8 +9440,9 @@ html.big #qRun:has(.vh-ai-question) .opt{font-size:clamp(19px,1.45vw,24px)}
  if(job===controller)status.textContent=controller.signal.aborted?'Đã dừng AI. Những thông tin đã điền vẫn được giữ.':`AI đã bổ sung cho ${completed} từ.${missing?' '+missing+' từ cần bạn kiểm tra hoặc bổ sung.':''} Hãy xem lại trước khi lưu.`;
  }catch(e){if(job===controller)status.textContent=controller.signal.aborted?'Đã dừng AI. Những thông tin đã điền vẫn được giữ.':(e.message||'Không kết nối được AI. Những thông tin đã điền vẫn được giữ.')}
  finally{if(job===controller){job=null;fill.disabled=false;stop.hidden=true;sync();queueUnitDraft()}}};
- form.addEventListener('submit',e=>{
+ form.addEventListener('submit',async e=>{
   e.preventDefault();e.stopImmediatePropagation();
+  if(savingUnit){status.textContent='Đang lưu Unit, vui lòng đợi.';return}
   if(job){status.textContent='Đợi AI hoàn tất hoặc bấm Dừng AI trước khi lưu.';return}
   if(!isTeacher||currentOwner()!==editorOwner){status.textContent='Tài khoản đã thay đổi hoặc không còn quyền giáo viên. Hãy mở lại Unit.';return}
   const used=draft.filter(r=>[r.en,r.pos,r.ipa,r.vi].some(v=>v.trim()));
@@ -9436,7 +9456,8 @@ html.big #qRun:has(.vh-ai-question) .opt{font-size:clamp(19px,1.45vw,24px)}
   if(UNITS.some(u=>u.id!==editId&&Number(u.no)===Number(no))){status.textContent='Số Unit này đã tồn tại.';document.getElementById('eNo').focus();return}
   const base=store.get('units',null),target=editId&&UNITS.find(u=>u.id===editId);if(editId&&!target){status.textContent='Unit không còn tồn tại. Hãy mở lại để chỉnh sửa.';return}
   const id=editId||('c'+Date.now()),words=used.map(r=>({en:r.en.trim(),pos:r.pos.trim(),ipa:r.ipa.trim(),vi:r.vi.trim(),image:r.image||''}));
-  const next=target?UNITS.map(u=>u.id===id?{...u,no,name,words}:u):[...UNITS,{id,no,name,words}];
+  let next=target?UNITS.map(u=>u.id===id?{...u,no,name,words}:u):[...UNITS,{id,no,name,words}];
+  const snapshot=JSON.stringify(draft),unitsSnapshot=JSON.stringify(UNITS),originProgram=PROG.id,originEdit=editId;savingUnit=true;try{status.textContent='Đang lưu ảnh vào kho học liệu…';next=await vhCompactCurriculumImages(next,(n,total)=>{status.textContent='Đang lưu ảnh '+n+'/'+total+'…'});if(PROG.id!==originProgram||editId!==originEdit||settings.tab!=='edit'||!isTeacher||currentOwner()!==editorOwner||JSON.stringify(draft)!==snapshot||JSON.stringify(UNITS)!==unitsSnapshot)throw Error('Nội dung đã thay đổi trong lúc lưu. Hãy bấm Lưu Unit lần nữa.');}catch(error){status.textContent=error.message||'Chưa lưu được ảnh; bản chỉnh sửa vẫn được giữ.';return}finally{savingUnit=false}
   try{const packed=JSON.stringify(packUnits(next));if(packed.length>850000)throw Error('Học liệu quá lớn để đồng bộ. Hãy giảm số từ hoặc dung lượng ảnh.');localStorage.setItem(window.vh18StoreKey(PFX,'units'),packed)}catch(error){status.textContent=error.message||'Không lưu được trên thiết bị. Kiểm tra dung lượng rồi thử lại.';return}
   clearTimeout(unitDraftTimer);try{localStorage.removeItem(unitDraftKey)}catch(_){}unitDraftKey='';UNITS=next;editId=id;if(window.VHCurriculum)window.VHCurriculum.queue(base);pruneKnown();settings.unit=id;saveSettings();resetLearn();SFX.known();showTab('list',true);document.getElementById('listMsg').textContent='Đã lưu Unit '+no+' với '+words.length+' từ trên thiết bị; đang đồng bộ học liệu chung.';
  },true);
