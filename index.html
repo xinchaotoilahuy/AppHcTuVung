@@ -6829,6 +6829,7 @@ function pad(box,w,o){
  try{box.querySelectorAll(".pr-pad").forEach(x=>x._prDispose&&x._prDispose())}catch(e){}
  o=o||{};const id="pr"+(++SEQ),tries=o.tries||0,tips=o.base?tipsFor(o.base,o.focus).slice(0,2):tipsFor(w,o.focus);let n=0,best=null,latest=null,busy=false,blob=null,url=null,done=false,padSession=null,disposed=false,replayToken=0;
  const target=w.raw?w.en:sayable(w.en)[0];
+ if(target&&window.VHPhoneme){window.VHPhoneme.start().catch(()=>{});window.VHPhoneme.target(target).catch(()=>{})}
  const kwHtml=()=>{const t=esc(target),k=esc(w.kw||"");if(!k)return t;const i=t.toLowerCase().indexOf(k.toLowerCase());return i<0?t:t.slice(0,i)+'<b class="kw">'+t.slice(i,i+k.length)+"</b>"+t.slice(i+k.length)};
  box.innerHTML=`<div class="pr-pad" id="${id}">
   <div class="pr-word${w.raw?" pr-sent":""}">${w.raw?kwHtml():esc(target)}</div>${o.vi!==false?`<div class="pr-vi">${esc(w.vi||"")}</div>`:""}
@@ -6886,7 +6887,7 @@ function pad(box,w,o){
   mic.classList.add("on");mic.querySelector("svg")?.remove();mic.insertAdjacentHTML("afterbegin",STOP);mic.setAttribute("aria-label","Dừng");
   st.textContent="Đang mở micro ghi âm...";R.hidden=true;try{audio.pause();audio.removeAttribute("src");audio.load()}catch(_){}if(url)URL.revokeObjectURL(url);url=null;blob=null;replay.hidden=true;
   const status=v=>{if(!disposed&&box.isConnected&&busy&&(!padSession||ENG.session===padSession))st.textContent=v};
-  const usePhoneme=!manual;if(usePhoneme)window.VHPhoneme?.target(sayable(w.en)[0]).catch(()=>{});
+  const usePhoneme=!manual;if(usePhoneme)window.VHPhoneme?.target(target).catch(()=>{});
   let r;
   try{const pending=recordManual(setLv,!!w.raw,status,usePhoneme);padSession=ENG.session;r=await pending}
   catch(e){r={alts:[],err:e&&e.name==="NotAllowedError"?"not-allowed":"service-error"}}
@@ -6902,7 +6903,7 @@ function pad(box,w,o){
   showReplay();
   if(usePhoneme&&r.blob&&r.err!=="no-speech"){
    busy=true;mic.disabled=true;st.textContent="Đang phân tích từng âm…";
-   try{const raw=await window.VHPhoneme.score(r.blob,sayable(w.en)[0]);if(disposed||!P.isConnected)return;
+   try{const raw=await window.VHPhoneme.score(r.blob,target);if(disposed||!P.isConnected)return;
     const phones=(raw.words||[]).flatMap(word=>word.phones||[]).filter(p=>typeof p.ipa==='string'&&Number.isFinite(p.prob));
     if(!phones.length||!Number.isFinite(raw.prob))throw Error('Không phân tích được âm trong bản ghi.');
     const res={score:Math.round(Math.max(0,Math.min(1,raw.prob))*100),phoneme:phones,analysis:raw,errs:[],pairs:[],blob:true};after(res,false);
