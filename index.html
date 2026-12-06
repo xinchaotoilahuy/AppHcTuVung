@@ -1970,7 +1970,12 @@ keys=keys.filter(function(k){
 });
 var conflict=keys.some(function(k){var old=localStorage.getItem(k);return old!==null&&old!==d.kv[k]});
 if(conflict)window.__vhPublishedUpdate={ver:d.ver,kv:d.kv,keys:keys};
-else{keys.forEach(function(k){if(localStorage.getItem(k)===null)localStorage.setItem(k,d.kv[k]);var m=/^st([6789]):units$/.exec(k);if(m)window.__vhHadUnits["eng"+m[1]]=true});localStorage.setItem("vhPubVer",String(d.ver))}}catch(e){}})();
+else{keys.forEach(function(k){if(localStorage.getItem(k)===null)localStorage.setItem(k,d.kv[k]);var m=/^st([6789]):units$/.exec(k);if(m)window.__vhHadUnits["eng"+m[1]]=true});localStorage.setItem("vhPubVer",String(d.ver));
+ if(window.__vhFirstSyncRunning){
+  var embedded=keys.some(function(k){if(!/^st[6789]:(?:p[a-zA-Z0-9_-]+:)?units$/.test(k))return false;try{var units=JSON.parse(d.kv[k]);return Array.isArray(units)&&units.length>0&&units.every(function(u){return u&&u.id&&Array.isArray(u.words)})}catch(_){return false}});
+  if(embedded){localStorage.removeItem('vh18:first-sync-pending');window.__vhFirstSyncRunning=false;window.vhFinishStartSync(true)}
+ }
+}}catch(e){}})();
 /* Lớp 6: dùng bộ từ gốc 286 từ (đủ ảnh). Chạy 1 lần để xóa bộ từ lưu cũ trong trình duyệt. */
 (function(){try{if(localStorage.getItem("vhG6Builtin1"))return;localStorage.setItem("vhG6Builtin1","1")}catch(e){}})();
 </script>
